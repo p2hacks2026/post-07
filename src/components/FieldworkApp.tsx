@@ -16,8 +16,8 @@ import type {
 } from "@/types/database";
 
 const DEFAULT_CENTER = {
-  lat: Number(process.env.NEXT_PUBLIC_DEFAULT_LAT || 35.6598),
-  lng: Number(process.env.NEXT_PUBLIC_DEFAULT_LNG || 139.7006),
+  lat: Number(process.env.NEXT_PUBLIC_DEFAULT_LAT || 41.84245503141134),
+  lng: Number(process.env.NEXT_PUBLIC_DEFAULT_LNG || 140.76725909169784),
   zoom: Number(process.env.NEXT_PUBLIC_DEFAULT_ZOOM || 16),
 };
 
@@ -25,7 +25,7 @@ export function FieldworkApp() {
   const supabaseReady = isSupabaseConfigured();
 
   const [userId, setUserId] = useState<string | null>(() =>
-    supabaseReady ? null : "demo-user-a"
+    supabaseReady ? null : "demo-user-a",
   );
   const [profile, setProfile] = useState<ProfileRow | null>(() =>
     supabaseReady
@@ -35,7 +35,7 @@ export function FieldworkApp() {
           name: "Haruka (A班)",
           icon_url: DEMO_PINS[0].profiles?.icon_url ?? null,
           created_at: DEMO_PINS[0].created_at,
-        }
+        },
   );
   const [dbPins, setDbPins] = useState<PinWithProfile[]>([]);
   const [demoPins, setDemoPins] = useState<PinWithProfile[]>(DEMO_PINS);
@@ -131,7 +131,7 @@ export function FieldworkApp() {
         { event: "*", schema: "public", table: "pins" },
         () => {
           loadPins();
-        }
+        },
       )
       .subscribe();
 
@@ -171,13 +171,13 @@ export function FieldworkApp() {
   const filteredPins = useMemo(() => {
     if (selectedTags.length === 0) return activePinsSource;
     return activePinsSource.filter((pin) =>
-      pin.tags.some((t) => selectedTags.includes(t))
+      pin.tags.some((t) => selectedTags.includes(t)),
     );
   }, [activePinsSource, selectedTags]);
 
   const handleToggleTag = (tag: string) => {
     setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
     );
   };
 
