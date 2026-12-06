@@ -1,0 +1,211 @@
+import * as THREE from "three";
+import type { PinWithProfile } from "@/types/database";
+
+export class PinTextureManager {
+  private textureCache = new Map<string, THREE.Texture>();
+  private imageCache = new Map<string, HTMLImageElement>();
+  private onTextureUpdate: () => void;
+
+  constructor(onTextureUpdate: () => void) {
+    this.onTextureUpdate = onTextureUpdate;
+  }
+
+  public dispose(): void {
+    this.textureCache.forEach((tex) => tex.dispose());
+    this.textureCache.clear();
+    this.imageCache.clear();
+  }
+
+  public getPinImageTexture(url: string): THREE.Texture {
+    const cached = this.textureCache.get(url);
+    if (cached) return cached;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#27272a";
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 248, 248);
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.textureCache.set(url, texture);
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      this.imageCache.set(url, img);
+      if (ctx) {
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 256, 256);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(5, 5, 246, 246);
+        texture.needsUpdate = true;
+        this.onTextureUpdate();
+      }
+    };
+    img.src = url;
+    return texture;
+  }
+
+  public createClusterStripTexture(pins: PinWithProfile[]): THREE.Texture {
+    const cacheKey = `cluster-strip:${pins.map((p) => p.id).join(",")}`;
+    const cached = this.textureCache.get(cacheKey);
+    if (cached) return cached;
+
+    const displayPins = pins.slice(0, 4);
+    const [tileW, tileH] = [220, 260];
+    const canvas = document.createElement("canvas");
+    canvas.width = tileW * displayPins.length;
+    canvas.height = tileH;
+    const ctx = canvas.getContext("2d");
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.textureCache.set(cacheKey, texture);
+
+    const drawStrip = () => {
+      if (!ctx) return;
+      ctx.fillStyle = "#18181b";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      displayPins.forEach((pin, idx) => {
+        const xOffset = idx * tileW;
+        const url = pin.thumbnail_url || pin.image_url;
+        const loadedImg = this.imageCache.get(url);
+
+        if (loadedImg) {
+          const s = Math.min(loadedImg.width, loadedImg.height);
+          ctx.drawImage(
+            loadedImg,
+            (loadedImg.width - s) / 2,
+            (loadedImg.height - s) / 2,
+            s,
+            s,
+            xOffset + 6,
+            6,
+            tileW - 12,
+            tileH - 12
+          );
+        } else {
+          ctx.fillStyle = idx % 2 === 0 ? "#3f3f46" : "#52525b";
+          ctx.fillRect(xOffset + 6, 6, tileW - 12, tileH - 12);
+        }
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(xOffset + 4, 4, tileW - 8, tileH - 8);
+
+        if (idx > 0) {
+          ctx.save();
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 4;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.moveTo(xOffset, 0);
+          ctx.lineTo(xOffset, tileH);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+
+      ctx.fillStyle = "rgba(79, 70, 229, 0.92)";
+      ctx.fillRect(canvas.width - 170, 12, 158, 42);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 22px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${pins.length}件の気づき`, canvas.width - 91, 40);
+
+      texture.needsUpdate = true;
+      this.onTextureUpdate();
+    };
+
+    drawStrip();
+    displayPins.forEach((pin) => {
+      const url = pin.thumbnail_url || pin.image_url;
+      if (!this.imageCache.has(url)) {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          this.imageCache.set(url, img);
+          drawStrip();
+        };
+        img.src = url;
+      }
+    });
+    return texture;
+  }
+
+  public getAvatarTexture(iconUrl: string | null, name: string): THREE.Texture {
+    const initial = (name.trim()[0] || "U").toUpperCase();
+    const cacheKey = `avatar:${iconUrl || initial}`;
+    const cached = this.textureCache.get(cacheKey);
+    if (cached) return cached;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#f97316";
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 64px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(initial, 128, 66);
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.textureCache.set(cacheKey, texture);
+
+    if (iconUrl) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (!ctx) return;
+        ctx.fillStyle = "#18181b";
+        ctx.fillRect(0, 0, 256, 128);
+        ctx.drawImage(img, 64, 0, 128, 128);
+        texture.needsUpdate = true;
+        this.onTextureUpdate();
+      };
+      img.src = iconUrl;
+    }
+    return texture;
+  }
+
+  public createPlusNBadgeTexture(extraCount: number): THREE.Texture {
+    const cacheKey = `plus-badge:${extraCount}`;
+    const cached = this.textureCache.get(cacheKey);
+    if (cached) return cached;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#312e81";
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 54px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`+${extraCount}`, 128, 66);
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.textureCache.set(cacheKey, texture);
+    return texture;
+  }
+}
