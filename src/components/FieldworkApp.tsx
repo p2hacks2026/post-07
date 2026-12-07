@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Compass, Eye, Plus, User } from "lucide-react";
+import { Compass, Eye, LocateFixed, Plus, User } from "lucide-react";
 import { FieldworkMap } from "@/components/FieldworkMap";
 import { HashtagFilterBar } from "@/components/HashtagFilterBar";
 import { PinDetailModal } from "@/components/PinDetailModal";
@@ -50,6 +50,36 @@ export function FieldworkApp() {
     lat: DEFAULT_CENTER.lat,
     lng: DEFAULT_CENTER.lng,
   });
+  const [userLocation, setUserLocation] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [isFollowingUser, setIsFollowingUser] = useState(true);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setUserLocation({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+      },
+      () => {
+        // 位置情報が拒否・取得不可の場合はデフォルト位置のまま表示
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 5000,
+        timeout: 10000,
+      }
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, []);
 
   useEffect(() => {
     if (!supabaseReady) {
@@ -241,6 +271,9 @@ export function FieldworkApp() {
       <FieldworkMap
         pins={filteredPins}
         initialCenter={DEFAULT_CENTER}
+        userLocation={userLocation}
+        isFollowingUser={isFollowingUser}
+        onUserDragStart={() => setIsFollowingUser(false)}
         onSelectClusterNode={(node) => setActiveClusterNode(node)}
         onMapCenterChange={(c) => setMapCenter(c)}
       />
@@ -321,6 +354,34 @@ export function FieldworkApp() {
 
       <button
         type="button"
+        onClick={() => {
+          setIsFollowingUser(true);
+          if (typeof navigator !== "undefined" && navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                setUserLocation({
+                  lat: pos.coords.latitude,
+                  lng: pos.coords.longitude,
+                });
+              },
+              () => {},
+              { enableHighAccuracy: true, timeout: 8000 }
+            );
+          }
+        }}
+        className={`fixed bottom-24 right-5 z-30 flex items-center justify-center w-12 h-12 rounded-full shadow-lg border backdrop-blur-md active:scale-95 transition ${
+          isFollowingUser && userLocation
+            ? "bg-blue-600 text-white border-blue-500 shadow-blue-500/35"
+            : "bg-white/95 text-zinc-700 border-zinc-200/80 hover:bg-white"
+        }`}
+        title="現在地へ移動・追従"
+        aria-label="現在地へ移動・追従"
+      >
+        <LocateFixed className="w-5 h-5" />
+      </button>
+
+      <button
+        type="button"
         onClick={handleOpenPostModal}
         className="fixed bottom-6 right-5 z-30 flex items-center gap-2 px-5 py-4 rounded-full bg-orange-500 text-white font-extrabold text-sm shadow-xl shadow-orange-500/40 hover:bg-orange-600 active:scale-95 transition ring-4 ring-white/80"
         aria-label="新しい気づきを投稿"
@@ -346,7 +407,7 @@ export function FieldworkApp() {
         profile={profile}
         isSupabaseReady={supabaseReady}
         existingTags={allTagsWithCount.map((t) => t.tag)}
-        defaultCenter={mapCenter}
+        defaultCenter={userLocation ?? mapCenter}
         onPinCreated={handlePinCreated}
       />
 
