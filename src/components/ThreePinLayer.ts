@@ -122,37 +122,69 @@ export class ThreePinLayer implements CustomLayerInterface {
     const visualScale = 24 * Math.pow(2, 16 - zoom);
     const tiltBackRad = -((Math.max(15, 62 - pitchDeg) * Math.PI) / 180);
 
-    let hasActiveAnimation = false;
+    let hasActiveAnimation = this.pinStates.size > 0;
+    const easeInOutCubic = (t: number) =>
+      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
     for (const state of this.pinStates.values()) {
-      const elapsed = Math.min((now - state.spawnTime) / 950, 1);
-      if (elapsed < 1) hasActiveAnimation = true;
+      const elapsedSec = (now - state.spawnTime) / 1000;
+      const spawnProgress = Math.min(elapsedSec / 0.45, 1);
+      if (spawnProgress < 1) hasActiveAnimation = true;
 
-      const easeOutBack =
-        1 + 1.7 * Math.pow(elapsed - 1, 3) + 0.7 * Math.pow(elapsed - 1, 2);
-      const foldProgress = 1 - Math.pow(1 - elapsed, 3);
-      const idleWave = Math.sin(now * 0.0028 + state.baseMercator.x * 10000);
+      const easeOutCubic = 1 - Math.pow(1 - spawnProgress, 3);
+      const idleWave = Math.sin(now * 0.0028 + state.spinPhase);
 
-      state.group.scale.setScalar(visualScale * Math.max(0.05, easeOutBack));
+      state.group.scale.setScalar(visualScale * Math.max(0.05, easeOutCubic));
       state.billboardGroup.rotation.set(0, -bearingRad, 0);
       state.billboardGroup.rotation.x = tiltBackRad;
-      state.boxBodyGroup.position.y = 3.05 + idleWave * 0.12;
 
-      const openAngle =
-        (1 - foldProgress) * (Math.PI * 0.75) + (idleWave + 1) * 0.14;
-      if (state.flapPivots.length >= 2) {
-        state.flapPivots[0].rotation.x = -openAngle;
-        state.flapPivots[1].rotation.x = openAngle;
-      }
-      if (state.flapPivots.length >= 4) {
-        state.flapPivots[2].rotation.z = openAngle * 0.85;
-        state.flapPivots[3].rotation.z = -openAngle * 0.85;
-      }
-      if (state.panelPivots.length === 2) {
-        const wingAngle =
-          (1 - foldProgress) * (Math.PI * 0.55) + idleWave * 0.08;
-        state.panelPivots[0].rotation.y = wingAngle;
-        state.panelPivots[1].rotation.y = -wingAngle;
+      if (state.foldControl) {
+        const {
+          foldGroup,
+          leftHinge,
+          rightHinge,
+          backHinge,
+          topCap,
+          bottomCap,
+          boxWidth,
+          boxDepth,
+        } = state.foldControl;
+
+        // 0.4秒かけて展開図が広がったあと、0.4〜1.8秒で左右、0.7〜2.1秒で背面が折れる
+        const foldSide = easeInOutCubic(
+          Math.min(Math.max(elapsedSec - 0.4, 0) / 1.4, 1)
+        );
+        const foldBack = easeInOutCubic(
+          Math.min(Math.max(elapsedSec - 0.7, 0) / 1.4, 1)
+        );
+
+        leftHinge.rotation.y = (-Math.PI / 2) * foldSide;
+        rightHinge.rotation.y = (Math.PI / 2) * foldSide;
+        backHinge.rotation.y = (Math.PI / 2) * foldBack;
+
+        foldGroup.position.x = -(boxWidth / 2) * (1 - foldSide);
+        foldGroup.position.z = -(boxDepth / 2) * (1 - foldSide);
+
+        const isFolded = foldBack >= 0.999;
+        topCap.visible = isFolded;
+        bottomCap.visible = isFolded;
+
+        const sphereProgress = easeInOutCubic(
+          Math.min(Math.max(elapsedSec - 1.5, 0) / 0.7, 1)
+        );
+        state.avatarGroup.visible = sphereProgress > 0;
+        if (sphereProgress > 0) {
+          state.avatarGroup.scale.setScalar(Math.max(sphereProgress, 0.001));
+        }
+
+        state.boxBodyGroup.position.y = 3.2 + idleWave * 0.08;
+        state.exclamationGroup.rotation.y =
+          elapsedSec > 0.6 ? (elapsedSec - 0.6) * 0.9 : 0;
+      } else {
+        state.avatarGroup.visible = true;
+        state.avatarGroup.scale.setScalar(1);
+        state.boxBodyGroup.position.y = 3.2 + idleWave * 0.1;
+        state.exclamationGroup.rotation.y = elapsedSec * 0.85 + state.spinPhase;
       }
     }
 
