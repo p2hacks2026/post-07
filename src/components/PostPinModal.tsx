@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  convertToWebpBlob,
   generateThumbnailBlob,
   normalizeHashtag,
   normalizeTagList,
@@ -135,7 +136,11 @@ export function PostPinModal({
     setErrorMsg(null);
 
     try {
-      const thumbBlob = await generateThumbnailBlob(imageFile, 384, 0.85);
+      const [origBlob, thumbBlob] = await Promise.all([
+        convertToWebpBlob(imageFile),
+        generateThumbnailBlob(imageFile, 384, 0.85),
+      ]);
+      const origPreviewUrl = URL.createObjectURL(origBlob);
       const thumbPreviewUrl = URL.createObjectURL(thumbBlob);
 
       const uid = crypto.randomUUID();
@@ -145,7 +150,7 @@ export function PostPinModal({
         const localPin: PinWithProfile = {
           id: `local-pin-${uid}`,
           user_id: userId || "demo-local-user",
-          image_url: imagePreview,
+          image_url: origPreviewUrl,
           thumbnail_url: thumbPreviewUrl,
           latitude: activeCoords.lat,
           longitude: activeCoords.lng,
@@ -164,17 +169,20 @@ export function PostPinModal({
       }
 
       const supabase = createClient();
-      const ext = imageFile.name.split(".").pop() || "jpg";
-      const origPath = `${userId}/${uid}-orig.${ext}`;
-      const thumbPath = `${userId}/${uid}-thumb.jpg`;
+      const origType = origBlob.type || "image/webp";
+      const thumbType = thumbBlob.type || "image/webp";
+      const origExt = origType === "image/webp" ? "webp" : "jpg";
+      const thumbExt = thumbType === "image/webp" ? "webp" : "jpg";
+      const origPath = `${userId}/${uid}-orig.${origExt}`;
+      const thumbPath = `${userId}/${uid}-thumb.${thumbExt}`;
 
       const [{ error: origErr }, { error: thumbErr }] = await Promise.all([
-        supabase.storage.from("pin-images").upload(origPath, imageFile, {
-          contentType: imageFile.type || "image/jpeg",
+        supabase.storage.from("pin-images").upload(origPath, origBlob, {
+          contentType: origType,
           upsert: false,
         }),
         supabase.storage.from("pin-images").upload(thumbPath, thumbBlob, {
-          contentType: "image/jpeg",
+          contentType: thumbType,
           upsert: false,
         }),
       ]);

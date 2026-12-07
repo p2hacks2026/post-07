@@ -87,11 +87,13 @@ export function ProfileModal({
 
       if (avatarFile) {
         const avatarBlob = await generateAvatarBlob(avatarFile);
-        const filePath = `${userId}/avatar-${Date.now()}.jpg`;
+        const avatarType = avatarBlob.type || "image/webp";
+        const avatarExt = avatarType === "image/webp" ? "webp" : "jpg";
+        const filePath = `${userId}/avatar-${Date.now()}.${avatarExt}`;
         const { error: uploadErr } = await supabase.storage
           .from("avatars")
           .upload(filePath, avatarBlob, {
-            contentType: "image/jpeg",
+            contentType: avatarType,
             upsert: true,
           });
         if (uploadErr) throw uploadErr;
