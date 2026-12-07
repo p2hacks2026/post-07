@@ -56,6 +56,38 @@ export class PinTextureManager {
     return texture;
   }
 
+  public getUnfoldedPinTexture(url: string): THREE.Texture {
+    const cacheKey = `unfolded:${url}`;
+    const cached = this.textureCache.get(cacheKey);
+    if (cached) return cached;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#27272a";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.textureCache.set(cacheKey, texture);
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      this.imageCache.set(url, img);
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        texture.needsUpdate = true;
+        this.onTextureUpdate();
+      }
+    };
+    img.src = url;
+    return texture;
+  }
+
   public createClusterStripTexture(pins: PinWithProfile[]): THREE.Texture {
     const cacheKey = `cluster-strip:${pins.map((p) => p.id).join(",")}`;
     const cached = this.textureCache.get(cacheKey);
@@ -162,6 +194,8 @@ export class PinTextureManager {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(initial, 128, 66);
+      ctx.fillText(initial, 0, 66);
+      ctx.fillText(initial, 256, 66);
     }
 
     const texture = new THREE.CanvasTexture(canvas);
@@ -175,7 +209,10 @@ export class PinTextureManager {
         if (!ctx) return;
         ctx.fillStyle = "#18181b";
         ctx.fillRect(0, 0, 256, 128);
+        // 正面（u=0.5）と背面（u=0, 1）の両方にアイコンを描画
         ctx.drawImage(img, 64, 0, 128, 128);
+        ctx.drawImage(img, -64, 0, 128, 128);
+        ctx.drawImage(img, 192, 0, 128, 128);
         texture.needsUpdate = true;
         this.onTextureUpdate();
       };
@@ -201,6 +238,8 @@ export class PinTextureManager {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(`+${extraCount}`, 128, 66);
+      ctx.fillText(`+${extraCount}`, 0, 66);
+      ctx.fillText(`+${extraCount}`, 256, 66);
     }
 
     const texture = new THREE.CanvasTexture(canvas);
