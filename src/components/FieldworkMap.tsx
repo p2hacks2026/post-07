@@ -16,6 +16,7 @@ interface PinPointProps {
 interface FieldworkMapProps {
   pins: PinWithProfile[];
   initialCenter: { lat: number; lng: number; zoom: number };
+  focusTarget?: { lng: number; lat: number; requestId: number } | null;
   onSelectClusterNode: (node: ClusterNodeItem) => void;
   onMapCenterChange: (center: { lat: number; lng: number }) => void;
 }
@@ -23,6 +24,7 @@ interface FieldworkMapProps {
 export function FieldworkMap({
   pins,
   initialCenter,
+  focusTarget,
   onSelectClusterNode,
   onMapCenterChange,
 }: FieldworkMapProps) {
@@ -67,8 +69,12 @@ export function FieldworkMap({
           if (p) memberPins.push(p);
         }
         if (memberPins.length > 0) {
+          const sortedIds = memberPins
+            .map((m) => m.id)
+            .sort()
+            .join("_");
           clusterNodes.push({
-            clusterId: `cluster-${props.cluster_id}-${memberPins.map((m) => m.id).join("_")}`,
+            clusterId: `cluster-${sortedIds}`,
             isCluster: memberPins.length > 1,
             longitude: lng,
             latitude: lat,
@@ -187,6 +193,18 @@ export function FieldworkMap({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusTarget) return;
+    map.flyTo({
+      center: [focusTarget.lng, focusTarget.lat],
+      zoom: Math.max(map.getZoom(), 17.5),
+      pitch: Math.max(map.getPitch(), 52),
+      duration: 850,
+      essential: true,
+    });
+  }, [focusTarget]);
 
   return (
     <div

@@ -1,4 +1,8 @@
-import type { PinWithProfile } from "@/types/database";
+import type {
+  PinCommentWithProfile,
+  PinLikeRow,
+  PinWithProfile,
+} from "@/types/database";
 
 function createDemoSvgDataUrl(
   bg1: string,
@@ -45,7 +49,7 @@ export const DEMO_PINS: PinWithProfile[] = [
     latitude: 35.6598,
     longitude: 139.7006,
     caption: "ビールケースと木の板で作られた即席ベンチ。近隣のショップ店員と歩行者が自然に滞留するスポットになっていた。",
-    tags: ["A班", "ストリートファニチャー", "滞留空間"],
+    tags: ["A班", "街の小さな工夫", "ストリートファニチャー", "滞留空間"],
     created_at: new Date(Date.now() - 1000 * 60 * 42).toISOString(),
     profiles: {
       id: "demo-user-a",
@@ -93,7 +97,7 @@ export const DEMO_PINS: PinWithProfile[] = [
     latitude: 35.65982,
     longitude: 139.70062,
     caption: "雑居ビルの外階段下デッドスペースに設置された小さな無人本棚。「ご自由にどうぞ」の札と感想ノートが置かれている。",
-    tags: ["B班", "マイクロコモンズ", "滞留空間"],
+    tags: ["B班", "街の小さな工夫", "マイクロコモンズ", "滞留空間"],
     created_at: new Date(Date.now() - 1000 * 60 * 19).toISOString(),
     profiles: {
       id: "demo-user-d",
@@ -127,6 +131,54 @@ export const DEMO_PINS: PinWithProfile[] = [
     caption: "古い商店の雨樋から直接プランターへ雨水が誘導される仕組み。水やりの手間を省く生活の知恵。",
     tags: ["B班", "都市緑化", "サステナブル"],
     created_at: new Date(Date.now() - 1000 * 60 * 6).toISOString(),
+    profiles: {
+      id: "demo-user-c",
+      name: "Mio (B班)",
+      icon_url: createAvatarSvgDataUrl("#059669", "M"),
+    },
+  },
+];
+
+export const DEMO_PIN_LIKES: PinLikeRow[] = [
+  {
+    id: "demo-like-1",
+    pin_id: "demo-pin-1",
+    user_id: "demo-user-b",
+    created_at: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
+  },
+  {
+    id: "demo-like-2",
+    pin_id: "demo-pin-1",
+    user_id: "demo-user-c",
+    created_at: new Date(Date.now() - 1000 * 60 * 20).toISOString(),
+  },
+  {
+    id: "demo-like-3",
+    pin_id: "demo-pin-2",
+    user_id: "demo-user-a",
+    created_at: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
+  },
+];
+
+export const DEMO_PIN_COMMENTS: PinCommentWithProfile[] = [
+  {
+    id: "demo-comment-1",
+    pin_id: "demo-pin-1",
+    user_id: "demo-user-b",
+    body: "ビールケースの高さがちょうど座りやすそうですね！夕方の人通りも気になります。",
+    created_at: new Date(Date.now() - 1000 * 60 * 25).toISOString(),
+    profiles: {
+      id: "demo-user-b",
+      name: "Kenji (A班)",
+      icon_url: createAvatarSvgDataUrl("#2563eb", "K"),
+    },
+  },
+  {
+    id: "demo-comment-2",
+    pin_id: "demo-pin-4",
+    user_id: "demo-user-c",
+    body: "階段下のデッドスペース活用、同じような仕掛けを他の路地でも探してみたいです。",
+    created_at: new Date(Date.now() - 1000 * 60 * 10).toISOString(),
     profiles: {
       id: "demo-user-c",
       name: "Mio (B班)",

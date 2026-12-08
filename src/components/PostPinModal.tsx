@@ -9,6 +9,7 @@ import {
   Navigation,
   Plus,
   Send,
+  Sparkles,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -18,6 +19,7 @@ import {
   normalizeHashtag,
   normalizeTagList,
 } from "@/lib/image-utils";
+import type { DailyTheme } from "@/lib/themes";
 import type { PinWithProfile, ProfileRow } from "@/types/database";
 
 interface PostPinModalProps {
@@ -27,6 +29,7 @@ interface PostPinModalProps {
   profile: ProfileRow | null;
   isSupabaseReady: boolean;
   existingTags: string[];
+  activeTheme: DailyTheme;
   defaultCenter: { lat: number; lng: number };
   onPinCreated: (newPin: PinWithProfile) => void;
 }
@@ -38,6 +41,7 @@ export function PostPinModal({
   profile,
   isSupabaseReady,
   existingTags,
+  activeTheme,
   defaultCenter,
   onPinCreated,
 }: PostPinModalProps) {
@@ -45,7 +49,9 @@ export function PostPinModal({
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
   const [tagInput, setTagInput] = useState("");
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [selectedTags, setSelectedTags] = useState<string[]>(() => [
+    activeTheme.tag,
+  ]);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
     null
   );
@@ -230,7 +236,7 @@ export function PostPinModal({
     setImagePreview(null);
     setCaption("");
     setTagInput("");
-    setSelectedTags([]);
+    setSelectedTags([activeTheme.tag]);
     setErrorMsg(null);
     onClose();
   };
@@ -238,8 +244,14 @@ export function PostPinModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
-      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+      onClick={resetFormAndClose}
+    >
+      <div
+        className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
           <div className="flex items-center gap-2">
             <span className="w-7 h-7 rounded-full bg-orange-500 text-white font-black flex items-center justify-center text-sm">
@@ -265,6 +277,23 @@ export function PostPinModal({
               {errorMsg}
             </div>
           )}
+
+          <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-orange-50/90 border border-orange-200/80">
+            <span
+              className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold text-white ${activeTheme.accentColor}`}
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>{activeTheme.dayLabel}</span>
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-zinc-900">
+                お題：{activeTheme.title}
+              </p>
+              <p className="text-[11px] text-zinc-600 mt-0.5">
+                {activeTheme.prompt}（<span className="font-semibold text-indigo-700">#{activeTheme.tag}</span> が自動付与されます）
+              </p>
+            </div>
+          </div>
 
           <div>
             <label className="block text-xs font-bold text-zinc-700 mb-1.5">
@@ -418,23 +447,33 @@ export function PostPinModal({
             )}
           </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-orange-500 text-white font-bold text-sm shadow-lg shadow-orange-500/25 hover:bg-orange-600 disabled:opacity-50 transition"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>3Dピンを生成して投稿中...</span>
-              </>
-            ) : (
-              <>
-                <Send className="w-4 h-4" />
-                <span>マップに「！」を立ち上げる</span>
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={resetFormAndClose}
+              disabled={isSubmitting}
+              className="px-4 py-3.5 rounded-2xl border border-zinc-200 bg-zinc-50 text-zinc-700 font-bold text-sm hover:bg-zinc-100 disabled:opacity-50 transition"
+            >
+              戻る
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="flex-1 flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-orange-500 text-white font-bold text-sm shadow-lg shadow-orange-500/25 hover:bg-orange-600 disabled:opacity-50 transition"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>3Dピンを生成して投稿中...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" />
+                  <span>マップに「！」を立ち上げる</span>
+                </>
+              )}
+            </button>
+          </div>
         </form>
       </div>
     </div>

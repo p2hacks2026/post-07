@@ -1,7 +1,19 @@
 "use client";
 
 import React, { useState } from "react";
-import { Camera, LogIn, LogOut, Save, User, X } from "lucide-react";
+import {
+  Camera,
+  Check,
+  Copy,
+  LogIn,
+  LogOut,
+  RotateCcw,
+  Save,
+  User,
+  Users,
+  X,
+} from "lucide-react";
+import type { FieldworkGroup } from "@/components/StartScreen";
 import { createClient } from "@/lib/supabase/client";
 import { generateAvatarBlob } from "@/lib/image-utils";
 import type { ProfileRow } from "@/types/database";
@@ -11,8 +23,10 @@ interface ProfileModalProps {
   onClose: () => void;
   userId: string | null;
   profile: ProfileRow | null;
+  activeGroup: FieldworkGroup | null;
   isSupabaseReady: boolean;
   onProfileUpdated: (updated: ProfileRow) => void;
+  onReopenStartScreen: () => void;
   onSignOut: () => void;
 }
 
@@ -21,8 +35,10 @@ export function ProfileModal({
   onClose,
   userId,
   profile,
+  activeGroup,
   isSupabaseReady,
   onProfileUpdated,
+  onReopenStartScreen,
   onSignOut,
 }: ProfileModalProps) {
   const [name, setName] = useState(profile?.name ?? "");
@@ -30,8 +46,25 @@ export function ProfileModal({
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
     profile?.icon_url ?? null
   );
+  const [copiedInvite, setCopiedInvite] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const inviteUrl =
+    activeGroup && typeof window !== "undefined"
+      ? `${window.location.origin}/?invite=${activeGroup.inviteCode}`
+      : "";
+
+  const handleCopyInvite = async () => {
+    if (!inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2000);
+    } catch {
+      setErrorMsg("招待URLのコピーに失敗しました");
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -121,8 +154,14 @@ export function ProfileModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="w-full max-w-md rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
           <div className="flex items-center gap-2">
             <User className="w-5 h-5 text-orange-500" />
@@ -156,6 +195,13 @@ export function ProfileModal({
               >
                 <LogIn className="w-4 h-4" />
                 <span>Googleでログイン</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2.5 px-4 rounded-2xl border border-zinc-200 text-zinc-600 font-semibold text-xs hover:bg-zinc-100 transition"
+              >
+                マップに戻る
               </button>
             </div>
           ) : (
@@ -239,6 +285,48 @@ export function ProfileModal({
                     <span>ログアウト</span>
                   </button>
                 )}
+              </div>
+
+              <div className="pt-3 border-t border-zinc-100 space-y-2">
+                {activeGroup && (
+                  <div className="p-3 rounded-2xl bg-indigo-50/70 border border-indigo-200/70 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-indigo-700 flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5" />
+                        <span>参加中のグループ</span>
+                      </p>
+                      <p className="text-xs font-extrabold text-zinc-900 truncate mt-0.5">
+                        {activeGroup.name}（{activeGroup.inviteCode}）
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyInvite}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 shrink-0 transition"
+                    >
+                      {copiedInvite ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>コピー済</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>招待URL</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onReopenStartScreen}
+                  className="w-full flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 text-xs font-bold transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>グループを変更・スタート画面を開く</span>
+                </button>
               </div>
             </form>
           )}

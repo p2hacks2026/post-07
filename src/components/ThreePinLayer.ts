@@ -88,28 +88,81 @@ export class ThreePinLayer implements CustomLayerInterface {
 
   private clearSceneNodes(): void {
     for (const state of this.pinStates.values()) {
+      this.disposeStateGroup(state.group);
       this.scene.remove(state.group);
     }
     this.pinStates.clear();
     this.interactiveMeshes = [];
   }
 
+  private disposeStateGroup(group: THREE.Group): void {
+    group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
+        obj.geometry.dispose();
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach((m) => m.dispose());
+        } else {
+          obj.material.dispose();
+        }
+      }
+    });
+  }
+
+  private updateNodePosition(
+    state: PinAnimationState,
+    node: ClusterNodeItem
+  ): void {
+    state.baseMercator = maplibregl.MercatorCoordinate.fromLngLat(
+      [node.longitude, node.latitude],
+      0
+    );
+    state.group.position.set(
+      (state.baseMercator.x - this.originMercator.x) / this.originScale,
+      0,
+      (state.baseMercator.y - this.originMercator.y) / this.originScale
+    );
+  }
+
   private rebuildSceneNodes(): void {
     if (!this.map) return;
-    this.clearSceneNodes();
+
+    const prevStates = this.pinStates;
+    const nextStates = new Map<string, PinAnimationState>();
+    const nextInteractiveMeshes: THREE.Object3D[] = [];
     const now = performance.now();
+
     for (const node of this.nodes) {
-      const state = buildPinNodeObject(
-        node,
-        now,
-        this.originMercator,
-        this.originScale,
-        this.textures,
-        this.interactiveMeshes
-      );
-      this.pinStates.set(node.clusterId, state);
-      this.scene.add(state.group);
+      const existing = prevStates.get(node.clusterId);
+      if (existing) {
+        existing.node = node;
+        this.updateNodePosition(existing, node);
+        for (const mesh of existing.interactiveMeshes) {
+          mesh.userData = { clusterNode: node };
+          nextInteractiveMeshes.push(mesh);
+        }
+        nextStates.set(node.clusterId, existing);
+        prevStates.delete(node.clusterId);
+      } else {
+        const state = buildPinNodeObject(
+          node,
+          now,
+          this.originMercator,
+          this.originScale,
+          this.textures
+        );
+        nextStates.set(node.clusterId, state);
+        this.scene.add(state.group);
+        nextInteractiveMeshes.push(...state.interactiveMeshes);
+      }
     }
+
+    for (const removed of prevStates.values()) {
+      this.disposeStateGroup(removed.group);
+      this.scene.remove(removed.group);
+    }
+
+    this.pinStates = nextStates;
+    this.interactiveMeshes = nextInteractiveMeshes;
   }
 
   render(_gl: WebGL2RenderingContext, args: CustomRenderMethodInput): void {

@@ -23,6 +23,7 @@ export interface PinAnimationState {
   spinPhase: number;
   node: ClusterNodeItem;
   baseMercator: maplibregl.MercatorCoordinate;
+  interactiveMeshes: THREE.Object3D[];
 }
 
 function createPanelGeometry(
@@ -50,9 +51,9 @@ export function buildPinNodeObject(
   now: number,
   originMercator: maplibregl.MercatorCoordinate,
   originScale: number,
-  textures: PinTextureManager,
-  interactiveMeshes: THREE.Object3D[]
+  textures: PinTextureManager
 ): PinAnimationState {
+  const interactiveMeshes: THREE.Object3D[] = [];
   const baseMercator = maplibregl.MercatorCoordinate.fromLngLat(
     [node.longitude, node.latitude],
     0
@@ -164,21 +165,21 @@ export function buildPinNodeObject(
 
     const perimeter = 2 * (boxWidth + boxDepth);
     const u0 = 0;
-    const u1 = boxWidth / perimeter;
-    const u2 = (boxWidth + boxDepth) / perimeter;
-    const u3 = (2 * boxWidth + boxDepth) / perimeter;
+    const u1 = boxDepth / perimeter;
+    const u2 = (boxDepth + boxWidth) / perimeter;
+    const u3 = (2 * boxDepth + boxWidth) / perimeter;
 
     const material = new THREE.MeshBasicMaterial({
       map: texture,
       side: THREE.DoubleSide,
     });
 
-    const frontGeometry = createPanelGeometry(boxWidth, boxHeight, u0, u1);
-    const rightGeometry = createPanelGeometry(boxDepth, boxHeight, u1, u2);
-    const backGeometry = createPanelGeometry(boxWidth, boxHeight, u2, u3);
-    const leftGeometry = createPanelGeometry(boxDepth, boxHeight, u3, 1);
-    const topCapGeometry = createPanelGeometry(boxWidth, boxDepth, u0, u1, 1);
-    const bottomCapGeometry = createPanelGeometry(boxWidth, boxDepth, u0, u1, 0);
+    const leftGeometry = createPanelGeometry(boxDepth, boxHeight, u0, u1);
+    const frontGeometry = createPanelGeometry(boxWidth, boxHeight, u1, u2);
+    const rightGeometry = createPanelGeometry(boxDepth, boxHeight, u2, u3);
+    const backGeometry = createPanelGeometry(boxWidth, boxHeight, u3, 1);
+    const topCapGeometry = createPanelGeometry(boxWidth, boxDepth, u1, u2, 1);
+    const bottomCapGeometry = createPanelGeometry(boxWidth, boxDepth, u1, u2, 0);
 
     const foldGroup = new THREE.Group();
     boxBodyGroup.add(foldGroup);
@@ -334,5 +335,6 @@ export function buildPinNodeObject(
     spinPhase: (baseMercator.x + baseMercator.y) * 10000,
     node,
     baseMercator,
+    interactiveMeshes,
   };
 }

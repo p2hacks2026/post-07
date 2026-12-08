@@ -21,6 +21,25 @@ export type PinWithProfile = PinRow & {
   profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
 };
 
+export type PinLikeRow = {
+  id: string;
+  pin_id: string;
+  user_id: string;
+  created_at: string;
+};
+
+export type PinCommentRow = {
+  id: string;
+  pin_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+};
+
+export type PinCommentWithProfile = PinCommentRow & {
+  profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
+};
+
 export type ClusterNodeItem = {
   clusterId: string;
   isCluster: boolean;
@@ -75,6 +94,70 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "pins_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      pin_likes: {
+        Row: PinLikeRow;
+        Insert: {
+          id?: string;
+          pin_id: string;
+          user_id: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          pin_id?: string;
+          user_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pin_likes_pin_id_fkey";
+            columns: ["pin_id"];
+            isOneToOne: false;
+            referencedRelation: "pins";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pin_likes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      pin_comments: {
+        Row: PinCommentRow;
+        Insert: {
+          id?: string;
+          pin_id: string;
+          user_id: string;
+          body: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          pin_id?: string;
+          user_id?: string;
+          body?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pin_comments_pin_id_fkey";
+            columns: ["pin_id"];
+            isOneToOne: false;
+            referencedRelation: "pins";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pin_comments_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";

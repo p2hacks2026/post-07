@@ -1,37 +1,59 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Calendar,
   ChevronLeft,
   ChevronRight,
   Hash,
+  Heart,
   Layers,
   MapPin,
+  MessageCircle,
+  Send,
   Trash2,
   X,
 } from "lucide-react";
-import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
+import type {
+  ClusterNodeItem,
+  PinCommentWithProfile,
+  PinLikeRow,
+  PinWithProfile,
+} from "@/types/database";
 
 interface PinDetailModalProps {
   clusterNode: ClusterNodeItem | null;
   currentUserId: string | null;
+  likes: PinLikeRow[];
+  comments: PinCommentWithProfile[];
   onClose: () => void;
   onDeletePin: (pin: PinWithProfile) => Promise<void>;
+  onToggleLike: (pin: PinWithProfile) => Promise<void>;
+  onAddComment: (pin: PinWithProfile, body: string) => Promise<void>;
+  onDeleteComment: (comment: PinCommentWithProfile) => Promise<void>;
   onSelectTag: (tag: string) => void;
 }
 
 export function PinDetailModal({
   clusterNode,
   currentUserId,
+  likes,
+  comments,
   onClose,
   onDeletePin,
+  onToggleLike,
+  onAddComment,
+  onDeleteComment,
   onSelectTag,
 }: PinDetailModalProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [commentBody, setCommentBody] = useState("");
+  const [isPostingComment, setIsPostingComment] = useState(false);
+  const [isTogglingLike, setIsTogglingLike] = useState(false);
+  const commentInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!clusterNode || clusterNode.pins.length === 0) return null;
 
@@ -41,6 +63,42 @@ export function PinDetailModal({
   const isOwner = Boolean(
     currentUserId && currentPin.user_id === currentUserId
   );
+
+  const effectiveUserId = currentUserId || "demo-user-a";
+  const pinLikes = likes.filter((l) => l.pin_id === currentPin.id);
+  const isLiked = pinLikes.some((l) => l.user_id === effectiveUserId);
+  const pinComments = comments.filter((c) => c.pin_id === currentPin.id);
+
+  const handleLikeClick = async () => {
+    if (isTogglingLike) return;
+    setIsTogglingLike(true);
+    try {
+      await onToggleLike(currentPin);
+    } finally {
+      setIsTogglingLike(false);
+    }
+  };
+
+  const handleSubmitComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = commentBody.trim();
+    if (!trimmed || isPostingComment) return;
+    setIsPostingComment(true);
+    try {
+      await onAddComment(currentPin, trimmed);
+      setCommentBody("");
+    } finally {
+      setIsPostingComment(false);
+    }
+  };
+
+  const focusCommentInput = () => {
+    commentInputRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+    commentInputRef.current?.focus();
+  };
 
   const goPrev = () => {
     setConfirmDeleteId(null);
@@ -169,6 +227,47 @@ export function PinDetailModal({
           )}
         </div>
 
+        <div className="px-5 py-2.5 border-b border-zinc-100 bg-white flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleLikeClick}
+              disabled={isTogglingLike}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition active:scale-95 ${
+                isLiked
+                  ? "bg-rose-50 border-rose-200 text-rose-600"
+                  : "bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+              }`}
+            >
+              <Heart
+                className={`w-4 h-4 ${isLiked ? "fill-rose-500 text-rose-500" : ""}`}
+              />
+              <span>いいね</span>
+              <span className="tabular-nums">{pinLikes.length}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={focusCommentInput}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-zinc-50 border border-zinc-200 text-zinc-700 hover:bg-zinc-100 transition"
+            >
+              <MessageCircle className="w-4 h-4 text-indigo-600" />
+              <span>コメント</span>
+              <span className="tabular-nums">{pinComments.length}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={focusCommentInput}
+            className="p-2 rounded-full bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition"
+            title="コメントを書く"
+            aria-label="コメントを書く"
+          >
+            <MessageCircle className="w-4 h-4" />
+          </button>
+        </div>
+
         <div className="p-5 overflow-y-auto space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -255,7 +354,106 @@ export function PinDetailModal({
               ))}
             </div>
           )}
+
+          <div className="pt-3 border-t border-zinc-100 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-zinc-700 flex items-center gap-1.5">
+                <MessageCircle className="w-3.5 h-3.5 text-indigo-600" />
+                <span>コメント ({pinComments.length})</span>
+              </h3>
+            </div>
+
+            {pinComments.length === 0 ? (
+              <p className="text-xs text-zinc-400 py-1">
+                まだコメントはありません。気づきへの感想を送ってみましょう。
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {pinComments.map((comment) => {
+                  const canDeleteComment =
+                    comment.user_id === effectiveUserId;
+                  const commentDate = new Date(
+                    comment.created_at
+                  ).toLocaleString("ja-JP", {
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  });
+                  return (
+                    <div
+                      key={comment.id}
+                      className="flex items-start gap-2.5 p-2.5 rounded-2xl bg-zinc-50 border border-zinc-100"
+                    >
+                      <div className="w-7 h-7 rounded-full overflow-hidden bg-indigo-100 border border-indigo-200 flex items-center justify-center shrink-0 mt-0.5">
+                        {comment.profiles?.icon_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={comment.profiles.icon_url}
+                            alt={comment.profiles.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-[11px] font-bold text-indigo-600">
+                            {(comment.profiles?.name?.[0] || "U").toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-zinc-800 truncate">
+                            {comment.profiles?.name || "フィールドワーカー"}
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[10px] text-zinc-400">
+                              {commentDate}
+                            </span>
+                            {canDeleteComment && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteComment(comment)}
+                                className="text-zinc-400 hover:text-red-500 p-0.5"
+                                title="コメントを削除"
+                                aria-label="コメントを削除"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-xs text-zinc-700 leading-relaxed whitespace-pre-wrap mt-0.5">
+                          {comment.body}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
+
+        <form
+          onSubmit={handleSubmitComment}
+          className="px-4 py-3 border-t border-zinc-100 bg-zinc-50/90 flex items-center gap-2"
+        >
+          <input
+            ref={commentInputRef}
+            type="text"
+            value={commentBody}
+            onChange={(e) => setCommentBody(e.target.value)}
+            placeholder="この気づきにコメントを書く..."
+            className="flex-1 px-3.5 py-2 rounded-full border border-zinc-200 bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+          <button
+            type="submit"
+            disabled={!commentBody.trim() || isPostingComment}
+            className="inline-flex items-center justify-center p-2.5 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 transition shrink-0"
+            aria-label="コメントを送信"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        </form>
       </div>
     </div>
   );
