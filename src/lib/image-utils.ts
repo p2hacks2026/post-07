@@ -130,10 +130,13 @@ async function drawAspectCroppedWebp(
   srcHeight: number,
   targetAspect: number,
   maxWidth: number,
-  quality: number
+  quality: number,
+  rotateCCW90 = false
 ): Promise<Blob> {
-  const crop = computeCenterCropRect(srcWidth, srcHeight, targetAspect);
-  const outW = Math.max(1, Math.round(Math.min(maxWidth, crop.sw)));
+  const cropAspect = rotateCCW90 ? 1 / targetAspect : targetAspect;
+  const crop = computeCenterCropRect(srcWidth, srcHeight, cropAspect);
+  const longSide = rotateCCW90 ? crop.sh : crop.sw;
+  const outW = Math.max(1, Math.round(Math.min(maxWidth, longSide)));
   const outH = Math.max(1, Math.round(outW / targetAspect));
 
   const canvas = document.createElement("canvas");
@@ -145,17 +148,35 @@ async function drawAspectCroppedWebp(
     throw new Error("Canvas 2D context could not be initialized");
   }
 
-  ctx.drawImage(
-    source,
-    crop.sx,
-    crop.sy,
-    crop.sw,
-    crop.sh,
-    0,
-    0,
-    outW,
-    outH
-  );
+  if (rotateCCW90) {
+    ctx.save();
+    ctx.translate(0, outH);
+    ctx.rotate(-Math.PI / 2);
+    ctx.drawImage(
+      source,
+      crop.sx,
+      crop.sy,
+      crop.sw,
+      crop.sh,
+      0,
+      0,
+      outH,
+      outW
+    );
+    ctx.restore();
+  } else {
+    ctx.drawImage(
+      source,
+      crop.sx,
+      crop.sy,
+      crop.sw,
+      crop.sh,
+      0,
+      0,
+      outW,
+      outH
+    );
+  }
   return canvasToWebpBlob(canvas, quality);
 }
 
@@ -196,18 +217,36 @@ export async function capturePhotoBlobToAspectBlobs(
   source: Blob,
   targetAspect = PIN_PHOTO_ASPECT_RATIO,
   maxWidth = 1800,
-  thumbMaxWidth = 720
+  thumbMaxWidth = 720,
+  rotateCCW90 = false,
+  expectedPortrait?: boolean
 ): Promise<{ origBlob: Blob; thumbBlob: Blob }> {
   const img = await loadImageFromBlob(source);
+  if (
+    expectedPortrait !== undefined &&
+    img.height > img.width !== expectedPortrait
+  ) {
+    throw new Error("Orientation mismatch between photo and preview");
+  }
+
   const [origBlob, thumbBlob] = await Promise.all([
-    drawAspectCroppedWebp(img, img.width, img.height, targetAspect, maxWidth, 0.86),
+    drawAspectCroppedWebp(
+      img,
+      img.width,
+      img.height,
+      targetAspect,
+      maxWidth,
+      0.86,
+      rotateCCW90
+    ),
     drawAspectCroppedWebp(
       img,
       img.width,
       img.height,
       targetAspect,
       thumbMaxWidth,
-      0.84
+      0.84,
+      rotateCCW90
     ),
   ]);
 
@@ -221,7 +260,8 @@ export async function captureVideoFrameToBlobs(
   video: HTMLVideoElement,
   maxWidth = 1800,
   thumbMaxWidth = 720,
-  targetAspect = PIN_PHOTO_ASPECT_RATIO
+  targetAspect = PIN_PHOTO_ASPECT_RATIO,
+  rotateCCW90 = false
 ): Promise<{ origBlob: Blob; thumbBlob: Blob }> {
   const srcWidth = video.videoWidth;
   const srcHeight = video.videoHeight;
@@ -236,7 +276,8 @@ export async function captureVideoFrameToBlobs(
       srcHeight,
       targetAspect,
       maxWidth,
-      0.86
+      0.86,
+      rotateCCW90
     ),
     drawAspectCroppedWebp(
       video,
@@ -244,7 +285,8 @@ export async function captureVideoFrameToBlobs(
       srcHeight,
       targetAspect,
       thumbMaxWidth,
-      0.84
+      0.84,
+      rotateCCW90
     ),
   ]);
 
