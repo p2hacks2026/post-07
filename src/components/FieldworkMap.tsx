@@ -16,13 +16,29 @@ interface PinPointProps {
 interface FieldworkMapProps {
   pins: PinWithProfile[];
   initialCenter: { lat: number; lng: number; zoom: number };
+  userLocation: { lat: number; lng: number } | null;
+  isFollowingUser: boolean;
+  onUserDragStart: () => void;
   onSelectClusterNode: (node: ClusterNodeItem) => void;
   onMapCenterChange: (center: { lat: number; lng: number }) => void;
+}
+
+function approxDistanceMeters(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number }
+): number {
+  const latDiff = (a.lat - b.lat) * 111320;
+  const lngDiff =
+    (a.lng - b.lng) * 111320 * Math.cos(((a.lat + b.lat) * 0.5 * Math.PI) / 180);
+  return Math.hypot(latDiff, lngDiff);
 }
 
 export function FieldworkMap({
   pins,
   initialCenter,
+  userLocation,
+  isFollowingUser,
+  onUserDragStart,
   onSelectClusterNode,
   onMapCenterChange,
 }: FieldworkMapProps) {
@@ -31,6 +47,13 @@ export function FieldworkMap({
   const threeLayerRef = useRef<ThreePinLayer | null>(null);
   const superclusterRef = useRef<Supercluster<PinPointProps> | null>(null);
   const pinMapRef = useRef<Map<string, PinWithProfile>>(new Map());
+  const visibleClusterIdsRef = useRef<Set<string>>(new Set());
+  const userLocationRef = useRef<{ lat: number; lng: number } | null>(
+    userLocation
+  );
+  const hasCenteredInitialRef = useRef(false);
+  const lastCameraTargetRef = useRef<{ lat: number; lng: number } | null>(null);
+  const prevFollowingRef = useRef(isFollowingUser);
 
   const recalculateClusters = useCallback(() => {
     const map = mapRef.current;
@@ -40,15 +63,28 @@ export function FieldworkMap({
 
     const zoom = Math.max(0, Math.min(20, Math.floor(map.getZoom())));
     const bounds = map.getBounds();
-    const bbox: [number, number, number, number] = [
-      Math.max(-180, bounds.getWest() - 0.05),
-      Math.max(-85, bounds.getSouth() - 0.05),
-      Math.min(180, bounds.getEast() + 0.05),
-      Math.min(85, bounds.getNorth() + 0.05),
+    const west = bounds.getWest();
+    const south = bounds.getSouth();
+    const east = bounds.getEast();
+    const north = bounds.getNorth();
+
+    // 表示維持用：画面より一回り広い保持エリア（+70%余白）
+    const lngMargin = Math.max(0.002, (east - west) * 0.7);
+    const latMargin = Math.max(0.002, (north - south) * 0.7);
+    const outerBbox: [number, number, number, number] = [
+      Math.max(-180, west - lngMargin),
+      Math.max(-85, south - latMargin),
+      Math.min(180, east + lngMargin),
+      Math.min(85, north + latMargin),
     ];
 
-    const rawClusters = index.getClusters(bbox, zoom);
+    const isInsideScreen = (lng: number, lat: number) =>
+      lng >= west && lng <= east && lat >= south && lat <= north;
+
+    const rawClusters = index.getClusters(outerBbox, zoom);
     const pinLookup = pinMapRef.current;
+    const prevVisibleIds = visibleClusterIdsRef.current;
+    const nextVisibleIds = new Set<string>();
     const clusterNodes: ClusterNodeItem[] = [];
 
     for (const feature of rawClusters) {
@@ -67,30 +103,84 @@ export function FieldworkMap({
           if (p) memberPins.push(p);
         }
         if (memberPins.length > 0) {
-          clusterNodes.push({
-            clusterId: `cluster-${props.cluster_id}-${memberPins.map((m) => m.id).join("_")}`,
-            isCluster: memberPins.length > 1,
-            longitude: lng,
-            latitude: lat,
-            pins: memberPins,
-          });
+          const clusterId = `cluster-${props.cluster_id}-${memberPins.map((m) => m.id).join("_")}`;
+          if (prevVisibleIds.has(clusterId) || isInsideScreen(lng, lat)) {
+            nextVisibleIds.add(clusterId);
+            clusterNodes.push({
+              clusterId,
+              isCluster: memberPins.length > 1,
+              longitude: lng,
+              latitude: lat,
+              pins: memberPins,
+            });
+          }
         }
       } else if (props.pinId) {
         const singlePin = pinLookup.get(props.pinId);
         if (singlePin) {
-          clusterNodes.push({
-            clusterId: `pin-${singlePin.id}`,
-            isCluster: false,
-            longitude: lng,
-            latitude: lat,
-            pins: [singlePin],
-          });
+          const clusterId = `pin-${singlePin.id}`;
+          if (prevVisibleIds.has(clusterId) || isInsideScreen(lng, lat)) {
+            nextVisibleIds.add(clusterId);
+            clusterNodes.push({
+              clusterId,
+              isCluster: false,
+              longitude: lng,
+              latitude: lat,
+              pins: [singlePin],
+            });
+          }
         }
       }
     }
 
+    visibleClusterIdsRef.current = nextVisibleIds;
     threeLayer.setClusterNodes(clusterNodes);
   }, []);
+
+  // ユーザー位置の3D球体同期＆カメラ追従
+  useEffect(() => {
+    userLocationRef.current = userLocation;
+    const map = mapRef.current;
+    const threeLayer = threeLayerRef.current;
+
+    if (threeLayer) {
+      threeLayer.setUserLocation(userLocation);
+    }
+
+    const becameFollowing = !prevFollowingRef.current && isFollowingUser;
+    prevFollowingRef.current = isFollowingUser;
+
+    if (!map || !userLocation) return;
+
+    if (!hasCenteredInitialRef.current) {
+      hasCenteredInitialRef.current = true;
+      lastCameraTargetRef.current = userLocation;
+      map.jumpTo({ center: [userLocation.lng, userLocation.lat] });
+      recalculateClusters();
+      return;
+    }
+
+    if (!isFollowingUser) return;
+
+    const prevTarget = lastCameraTargetRef.current;
+    if (becameFollowing || !prevTarget) {
+      lastCameraTargetRef.current = userLocation;
+      map.flyTo({
+        center: [userLocation.lng, userLocation.lat],
+        zoom: Math.max(map.getZoom(), initialCenter.zoom),
+        duration: 800,
+      });
+      return;
+    }
+
+    if (approxDistanceMeters(prevTarget, userLocation) >= 5) {
+      lastCameraTargetRef.current = userLocation;
+      map.easeTo({
+        center: [userLocation.lng, userLocation.lat],
+        duration: 700,
+      });
+    }
+  }, [userLocation, isFollowingUser, initialCenter.zoom, recalculateClusters]);
 
   // ピン一覧の更新時に Supercluster インデックスを再構築
   useEffect(() => {
@@ -131,9 +221,9 @@ export function FieldworkMap({
       style: OPENFREEMAP_POSITRON_STYLE,
       center: [initialCenter.lng, initialCenter.lat],
       zoom: initialCenter.zoom,
-      pitch: 48,
-      bearing: -12,
-      maxPitch: 75,
+      pitch: 0,
+      bearing: 0,
+      maxPitch: 60,
     });
 
     mapRef.current = map;
@@ -155,7 +245,21 @@ export function FieldworkMap({
       const threeLayer = new ThreePinLayer();
       threeLayerRef.current = threeLayer;
       map.addLayer(threeLayer);
+      if (userLocationRef.current) {
+        threeLayer.setUserLocation(userLocationRef.current);
+        if (!hasCenteredInitialRef.current) {
+          hasCenteredInitialRef.current = true;
+          lastCameraTargetRef.current = userLocationRef.current;
+          map.jumpTo({
+            center: [userLocationRef.current.lng, userLocationRef.current.lat],
+          });
+        }
+      }
       recalculateClusters();
+    });
+
+    map.on("dragstart", () => {
+      onUserDragStart();
     });
 
     // 軽量化のため、ズーム・移動完了時（moveend / zoomend）のみクラスタを再計算する

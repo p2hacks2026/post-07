@@ -22,10 +22,18 @@ export class ThreePinLayer implements CustomLayerInterface {
   private renderer: THREE.WebGLRenderer | null = null;
 
   private nodes: ClusterNodeItem[] = [];
-  private pinStates = new Map<string, PinAnimationState>();
+  private pinStates = new Map<
+    string,
+    { state: PinAnimationState; meshes: THREE.Object3D[] }
+  >();
   private interactiveMeshes: THREE.Object3D[] = [];
   private textures: PinTextureManager;
 
+  private userLocation: { lat: number; lng: number } | null = null;
+  private userLocationGroup: THREE.Group | null = null;
+  private userPulseRing: THREE.Mesh | null = null;
+
+  private hasOrigin = false;
   private originMercator = maplibregl.MercatorCoordinate.fromLngLat(
     [139.7005, 35.6595],
     0
@@ -55,61 +63,178 @@ export class ThreePinLayer implements CustomLayerInterface {
     dirLight2.position.set(-60, 80, -40);
     this.scene.add(dirLight1, dirLight2);
 
-    this.rebuildSceneNodes();
+    if (this.map && !this.hasOrigin) {
+      const c = this.map.getCenter();
+      this.setOrigin(c.lng, c.lat);
+    }
+
+    this.syncClusterNodes();
+    this.syncUserLocationMesh();
+  }
+
+  private setOrigin(lng: number, lat: number): void {
+    this.originMercator = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 0);
+    this.originScale = this.originMercator.meterInMercatorCoordinateUnits();
+    this.hasOrigin = true;
   }
 
   onRemove(): void {
     this.clearSceneNodes();
+    if (this.userLocationGroup) {
+      this.scene.remove(this.userLocationGroup);
+      this.userLocationGroup = null;
+      this.userPulseRing = null;
+    }
     this.textures.dispose();
     this.renderer?.dispose();
     this.renderer = null;
     this.map = null;
   }
 
+  public setUserLocation(location: { lat: number; lng: number } | null): void {
+    this.userLocation = location;
+    if (!this.map) return;
+    if (location && !this.hasOrigin) {
+      this.setOrigin(location.lng, location.lat);
+    }
+    this.syncUserLocationMesh();
+    this.map.triggerRepaint();
+  }
+
   public setClusterNodes(nodes: ClusterNodeItem[]): void {
     this.nodes = nodes;
-    if (nodes.length > 0) {
-      this.originMercator = maplibregl.MercatorCoordinate.fromLngLat(
-        [nodes[0].longitude, nodes[0].latitude],
-        0
-      );
-      this.originScale = this.originMercator.meterInMercatorCoordinateUnits();
-    } else if (this.map) {
-      const c = this.map.getCenter();
-      this.originMercator = maplibregl.MercatorCoordinate.fromLngLat(
-        [c.lng, c.lat],
-        0
-      );
-      this.originScale = this.originMercator.meterInMercatorCoordinateUnits();
+    if (!this.map) return;
+    if (!this.hasOrigin) {
+      if (nodes.length > 0) {
+        this.setOrigin(nodes[0].longitude, nodes[0].latitude);
+      } else {
+        const c = this.map.getCenter();
+        this.setOrigin(c.lng, c.lat);
+      }
     }
-    this.rebuildSceneNodes();
-    this.map?.triggerRepaint();
+    this.syncClusterNodes();
+    this.map.triggerRepaint();
   }
 
   private clearSceneNodes(): void {
-    for (const state of this.pinStates.values()) {
-      this.scene.remove(state.group);
+    for (const entry of this.pinStates.values()) {
+      this.scene.remove(entry.state.group);
     }
     this.pinStates.clear();
     this.interactiveMeshes = [];
   }
 
-  private rebuildSceneNodes(): void {
+  private syncClusterNodes(): void {
     if (!this.map) return;
-    this.clearSceneNodes();
+
+    const nextIds = new Set(this.nodes.map((n) => n.clusterId));
+    let changed = false;
+
+    // 範囲外に出たピンだけ削除
+    for (const [id, entry] of this.pinStates.entries()) {
+      if (!nextIds.has(id)) {
+        this.scene.remove(entry.state.group);
+        this.pinStates.delete(id);
+        changed = true;
+      }
+    }
+
+    // 新しく入ったピンだけ生成
     const now = performance.now();
     for (const node of this.nodes) {
+      if (this.pinStates.has(node.clusterId)) continue;
+      const nodeMeshes: THREE.Object3D[] = [];
       const state = buildPinNodeObject(
         node,
         now,
         this.originMercator,
         this.originScale,
         this.textures,
-        this.interactiveMeshes
+        nodeMeshes
       );
-      this.pinStates.set(node.clusterId, state);
+      this.pinStates.set(node.clusterId, { state, meshes: nodeMeshes });
       this.scene.add(state.group);
+      changed = true;
     }
+
+    if (changed) {
+      this.interactiveMeshes = Array.from(this.pinStates.values()).flatMap(
+        (entry) => entry.meshes
+      );
+    }
+  }
+
+  private syncUserLocationMesh(): void {
+    if (!this.map || !this.userLocation) {
+      if (this.userLocationGroup) {
+        this.userLocationGroup.visible = false;
+      }
+      return;
+    }
+
+    if (!this.userLocationGroup) {
+      const group = new THREE.Group();
+
+      // 足元の波紋パルスリング（ピンより下に描画）
+      const pulseGeo = new THREE.RingGeometry(0.22, 0.36, 32);
+      pulseGeo.rotateX(-Math.PI / 2);
+      const pulseMat = new THREE.MeshBasicMaterial({
+        color: 0x3b82f6,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+      });
+      const pulseRing = new THREE.Mesh(pulseGeo, pulseMat);
+      pulseRing.position.y = 0.01;
+      pulseRing.renderOrder = -3;
+      group.add(pulseRing);
+      this.userPulseRing = pulseRing;
+
+      // 白い外周リング
+      const haloGeo = new THREE.RingGeometry(0.26, 0.34, 32);
+      haloGeo.rotateX(-Math.PI / 2);
+      const haloMesh = new THREE.Mesh(
+        haloGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      haloMesh.position.y = 0.02;
+      haloMesh.renderOrder = -2;
+      group.add(haloMesh);
+
+      // 現在地を表す青い3D球体（コンパクトサイズ・ピンと重なったら下になる）
+      const sphereGeo = new THREE.SphereGeometry(0.26, 28, 28);
+      const sphereMat = new THREE.MeshStandardMaterial({
+        color: 0x2563eb,
+        emissive: 0x1d4ed8,
+        emissiveIntensity: 0.45,
+        roughness: 0.2,
+        metalness: 0.1,
+        depthWrite: false,
+      });
+      const sphereMesh = new THREE.Mesh(sphereGeo, sphereMat);
+      sphereMesh.position.y = 0.22;
+      sphereMesh.renderOrder = -1;
+      group.add(sphereMesh);
+
+      this.userLocationGroup = group;
+      this.scene.add(group);
+    }
+
+    this.userLocationGroup.visible = true;
+    const mercator = maplibregl.MercatorCoordinate.fromLngLat(
+      [this.userLocation.lng, this.userLocation.lat],
+      0
+    );
+    this.userLocationGroup.position.set(
+      (mercator.x - this.originMercator.x) / this.originScale,
+      0,
+      (mercator.y - this.originMercator.y) / this.originScale
+    );
   }
 
   render(_gl: WebGL2RenderingContext, args: CustomRenderMethodInput): void {
@@ -120,13 +245,26 @@ export class ThreePinLayer implements CustomLayerInterface {
     const bearingRad = (this.map.getBearing() * Math.PI) / 180;
     const pitchDeg = this.map.getPitch();
     const visualScale = 24 * Math.pow(2, 16 - zoom);
-    const tiltBackRad = -((Math.max(15, 62 - pitchDeg) * Math.PI) / 180);
+    // マップが真上(pitch=0)でもピンの先(足元)を起点に斜めに立ち上げ、立体図が見える角度にする
+    const tiltBackRad = -((Math.max(15, 50 - pitchDeg * 0.6) * Math.PI) / 180);
 
-    let hasActiveAnimation = this.pinStates.size > 0;
+    let hasActiveAnimation =
+      this.pinStates.size > 0 || Boolean(this.userLocationGroup?.visible);
     const easeInOutCubic = (t: number) =>
       t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-    for (const state of this.pinStates.values()) {
+    if (this.userLocationGroup?.visible) {
+      this.userLocationGroup.scale.setScalar(visualScale);
+      if (this.userPulseRing) {
+        const pulseT = (now % 1800) / 1800;
+        const pulseScale = 1 + pulseT * 1.45;
+        this.userPulseRing.scale.setScalar(pulseScale);
+        const pulseMat = this.userPulseRing.material as THREE.MeshBasicMaterial;
+        pulseMat.opacity = (1 - pulseT) * 0.55;
+      }
+    }
+
+    for (const { state } of this.pinStates.values()) {
       const elapsedSec = (now - state.spawnTime) / 1000;
       const spawnProgress = Math.min(elapsedSec / 0.45, 1);
       if (spawnProgress < 1) hasActiveAnimation = true;
@@ -251,8 +389,8 @@ export class ThreePinLayer implements CustomLayerInterface {
 
     let closestNode: ClusterNodeItem | null = null;
     let minDistancePx = 56;
-    for (const state of this.pinStates.values()) {
-      for (const localY of [0.7, 3.0]) {
+    for (const { state } of this.pinStates.values()) {
+      for (const localY of [0.72, 3.2]) {
         const worldPos = new THREE.Vector3(0, localY, 0).applyMatrix4(
           state.billboardGroup.matrixWorld
         );
