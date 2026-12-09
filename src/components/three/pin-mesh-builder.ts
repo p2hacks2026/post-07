@@ -284,6 +284,38 @@ export function disposePinSlideshow(slideshow: PinSlideshowControl): void {
   slideshow.badgeTopTexture.dispose();
 }
 
+function createAvatarSphereWithOutline(
+  avatarGroup: THREE.Group,
+  sphereRadius: number,
+  avatarTexture: THREE.Texture,
+  node: ClusterNodeItem,
+  interactiveMeshes: THREE.Object3D[]
+): void {
+  const sphereGeo = new THREE.SphereGeometry(sphereRadius, 36, 36);
+  sphereGeo.rotateY(-Math.PI / 2);
+  const sphereMesh = new THREE.Mesh(
+    sphereGeo,
+    new THREE.MeshStandardMaterial({
+      map: avatarTexture,
+      roughness: 0.28,
+      metalness: 0.05,
+    })
+  );
+  sphereMesh.userData = { clusterNode: node };
+
+  // 平面リングだと回転時に楕円状にはみ出すため、背面描画の球体で全方向から真円の白フチを作る
+  const outlineMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(sphereRadius * 1.07, 36, 36),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.BackSide,
+    })
+  );
+
+  avatarGroup.add(outlineMesh, sphereMesh);
+  interactiveMeshes.push(sphereMesh);
+}
+
 export function buildPinNodeObject(
   node: ClusterNodeItem,
   now: number,
@@ -356,25 +388,13 @@ export function buildPinNodeObject(
       pin.profiles?.icon_url ?? null,
       pin.profiles?.name ?? "U"
     );
-    const sphereGeo = new THREE.SphereGeometry(sphereRadius, 28, 28);
-    sphereGeo.rotateY(-Math.PI / 2);
-    const sphereMesh = new THREE.Mesh(
-      sphereGeo,
-      new THREE.MeshStandardMaterial({
-        map: avatarTex,
-        roughness: 0.28,
-        metalness: 0.05,
-      })
+    createAvatarSphereWithOutline(
+      avatarGroup,
+      sphereRadius,
+      avatarTex,
+      node,
+      interactiveMeshes
     );
-    sphereMesh.userData = { clusterNode: node };
-
-    const rimMesh = new THREE.Mesh(
-      new THREE.RingGeometry(sphereRadius * 0.98, sphereRadius * 1.11, 28),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-    );
-    rimMesh.position.z = -0.02;
-    avatarGroup.add(rimMesh, sphereMesh);
-    interactiveMeshes.push(sphereMesh);
 
     const texture = textures.getUnfoldedPinTexture(
       pin.thumbnail_url || pin.image_url
@@ -532,25 +552,13 @@ export function buildPinNodeObject(
   updatePinSlideshow(slideshow, 0, 1 % sortedPins.length, 0, textures);
 
   // 下の丸アイコン球体（1個）
-  const sphereGeo = new THREE.SphereGeometry(sphereRadius, 28, 28);
-  sphereGeo.rotateY(-Math.PI / 2);
-  const sphereMesh = new THREE.Mesh(
-    sphereGeo,
-    new THREE.MeshStandardMaterial({
-      map: avatarTexture,
-      roughness: 0.28,
-      metalness: 0.05,
-    })
+  createAvatarSphereWithOutline(
+    avatarGroup,
+    sphereRadius,
+    avatarTexture,
+    node,
+    interactiveMeshes
   );
-  sphereMesh.userData = { clusterNode: node };
-
-  const rimMesh = new THREE.Mesh(
-    new THREE.RingGeometry(sphereRadius * 0.98, sphereRadius * 1.11, 28),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-  );
-  rimMesh.position.z = -0.02;
-  avatarGroup.add(rimMesh, sphereMesh);
-  interactiveMeshes.push(sphereMesh);
 
   // 上部の直方体（4面すべてをフルサイズ写真にし、頭のてっぺん(+Y)だけに「1 / 4」を表示）
   const boxMaterial = new THREE.MeshBasicMaterial({

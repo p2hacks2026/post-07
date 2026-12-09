@@ -2,11 +2,15 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Check,
+  Globe,
   Loader2,
+  Lock,
   MapPin,
   Navigation,
   RotateCcw,
   Send,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -14,7 +18,12 @@ import {
   type CapturedPhoto,
 } from "@/components/CameraCaptureView";
 import { createClient } from "@/lib/supabase/client";
-import type { PinWithProfile, ProfileRow } from "@/types/database";
+import type {
+  GroupWithRole,
+  MapScope,
+  PinWithProfile,
+  ProfileRow,
+} from "@/types/database";
 
 interface PostPinModalProps {
   isOpen: boolean;
@@ -23,6 +32,8 @@ interface PostPinModalProps {
   profile: ProfileRow | null;
   isSupabaseReady: boolean;
   defaultCenter: { lat: number; lng: number };
+  myGroups: GroupWithRole[];
+  activeScope: MapScope;
   onPinCreated: (newPin: PinWithProfile) => void;
 }
 
@@ -37,6 +48,8 @@ function PostPinFlow({
   profile,
   isSupabaseReady,
   defaultCenter,
+  myGroups,
+  activeScope,
   onPinCreated,
 }: PostPinModalProps) {
   const [step, setStep] = useState<"camera" | "review">("camera");
@@ -45,6 +58,15 @@ function PostPinFlow({
   );
   const previewUrlRef = useRef<string | null>(null);
 
+  const [isPublic, setIsPublic] = useState<boolean>(
+    () => activeScope.type === "public",
+  );
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>(() =>
+    activeScope.type === "group" &&
+    myGroups.some((g) => g.id === activeScope.groupId)
+      ? [activeScope.groupId]
+      : [],
+  );
   const [caption, setCaption] = useState("");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
     null
@@ -154,6 +176,9 @@ function PostPinFlow({
         const localPin: PinWithProfile = {
           id: `local-pin-${uid}`,
           user_id: userId || "demo-local-user",
+          group_id: null,
+          is_public: isPublic,
+          group_ids: selectedGroupIds,
           image_url: origPreviewUrl,
           thumbnail_url: thumbPreviewUrl,
           latitude: activeCoords.lat,
@@ -201,23 +226,34 @@ function PostPinFlow({
         .from("pin-images")
         .getPublicUrl(thumbPath);
 
-      const { data: inserted, error: insertErr } = await supabase
-        .from("pins")
-        .insert({
-          user_id: userId,
-          image_url: origUrlData.publicUrl,
-          thumbnail_url: thumbUrlData.publicUrl,
-          latitude: activeCoords.lat,
-          longitude: activeCoords.lng,
-          caption: caption.trim() || null,
-          tags: [],
-        })
-        .select("*, profiles(id, name, icon_url)")
-        .single();
+      const { data: inserted, error: insertErr } = await supabase.rpc(
+        "create_pin",
+        {
+          p_image_url: origUrlData.publicUrl,
+          p_thumbnail_url: thumbUrlData.publicUrl,
+          p_latitude: activeCoords.lat,
+          p_longitude: activeCoords.lng,
+          p_caption: caption.trim() || null,
+          p_tags: [],
+          p_is_public: isPublic,
+          p_group_ids: selectedGroupIds,
+        },
+      );
 
       if (insertErr) throw insertErr;
       if (inserted) {
-        onPinCreated(inserted as unknown as PinWithProfile);
+        const createdPin: PinWithProfile = {
+          ...inserted,
+          group_ids: selectedGroupIds,
+          profiles: profile
+            ? {
+                id: profile.id,
+                name: profile.name,
+                icon_url: profile.icon_url,
+              }
+            : null,
+        };
+        onPinCreated(createdPin);
       }
       resetFormAndClose();
     } catch (err) {
@@ -323,11 +359,96 @@ function PostPinFlow({
           </div>
 
           <div>
+            <span className="block text-xs font-bold text-zinc-700 mb-1.5">
+              2. 投稿先（複数選択可）
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setIsPublic((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition ${
+                  isPublic
+                    ? "bg-orange-500 text-white border-orange-500 shadow-sm"
+                    : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                }`}
+              >
+                {isPublic ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Globe className="w-3.5 h-3.5" />
+                )}
+                <span>全体</span>
+              </button>
+
+              {myGroups.map((group) => {
+                const selected = selectedGroupIds.includes(group.id);
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedGroupIds((prev) =>
+                        prev.includes(group.id)
+                          ? prev.filter((id) => id !== group.id)
+                          : [...prev, group.id],
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition max-w-full ${
+                      selected
+                        ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                        : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                    }`}
+                  >
+                    {selected ? (
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Users className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">{group.name}</span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPublic(false);
+                  setSelectedGroupIds([]);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition ${
+                  !isPublic && selectedGroupIds.length === 0
+                    ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                    : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                }`}
+              >
+                {!isPublic && selectedGroupIds.length === 0 ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5" />
+                )}
+                <span>自分のみ（非公開）</span>
+              </button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-zinc-500">
+              {!isPublic && selectedGroupIds.length === 0
+                ? "「自分の記録」にのみ保存されます（他のユーザーからは見えません）。"
+                : `${[
+                    isPublic ? "全体" : null,
+                    selectedGroupIds.length > 0
+                      ? `${selectedGroupIds.length}つのグループ`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ＋ ")} に投稿され、「自分の記録」にも残ります。`}
+            </p>
+          </div>
+
+          <div>
             <label
               htmlFor="pin-caption"
               className="block text-xs font-bold text-zinc-700 mb-1"
             >
-              2. 気づきメモ（任意）
+              3. 気づきメモ（任意）
             </label>
             <textarea
               id="pin-caption"

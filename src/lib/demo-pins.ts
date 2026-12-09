@@ -1,4 +1,4 @@
-import type { PinWithProfile } from "@/types/database";
+import type { GroupWithRole, PinWithProfile } from "@/types/database";
 
 function createDemoSvgDataUrl(
   bg1: string,
@@ -36,10 +36,32 @@ function createAvatarSvgDataUrl(bg: string, label: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
+export const DEMO_GROUPS: GroupWithRole[] = [
+  {
+    id: "demo-group-a",
+    code: "482910374615",
+    name: "A班 フィールドワーク",
+    created_by: "demo-user-a",
+    created_at: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
+    role: "owner",
+  },
+  {
+    id: "demo-group-b",
+    code: "739104826519",
+    name: "B班 都市観察",
+    created_by: "demo-user-c",
+    created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
+    role: "member",
+  },
+];
+
 export const DEMO_PINS: PinWithProfile[] = [
   {
     id: "demo-pin-1",
     user_id: "demo-user-a",
+    group_id: null,
+    is_public: true,
+    group_ids: [],
     image_url: createDemoSvgDataUrl("#f97316", "#db2777", "路地裏の仮設ベンチ", "A班・ストリート観察", "#fde047"),
     thumbnail_url: createDemoSvgDataUrl("#f97316", "#db2777", "路地裏の仮設ベンチ", "A班・ストリート観察", "#fde047"),
     latitude: 35.6598,
@@ -56,6 +78,9 @@ export const DEMO_PINS: PinWithProfile[] = [
   {
     id: "demo-pin-2",
     user_id: "demo-user-b",
+    group_id: "demo-group-a",
+    is_public: false,
+    group_ids: ["demo-group-a"],
     image_url: createDemoSvgDataUrl("#0284c7", "#4f46e5", "手書き誘導サイン", "A班・サイン計画調査", "#38bdf8"),
     thumbnail_url: createDemoSvgDataUrl("#0284c7", "#4f46e5", "手書き誘導サイン", "A班・サイン計画調査", "#38bdf8"),
     latitude: 35.65985,
@@ -72,6 +97,9 @@ export const DEMO_PINS: PinWithProfile[] = [
   {
     id: "demo-pin-3",
     user_id: "demo-user-c",
+    group_id: "demo-group-b",
+    is_public: false,
+    group_ids: ["demo-group-b"],
     image_url: createDemoSvgDataUrl("#059669", "#0d9488", "室外機上のグリーン", "B班・都市の緑化観察", "#a7f3d0"),
     thumbnail_url: createDemoSvgDataUrl("#059669", "#0d9488", "室外機上のグリーン", "B班・都市の緑化観察", "#a7f3d0"),
     latitude: 35.65978,
@@ -88,6 +116,9 @@ export const DEMO_PINS: PinWithProfile[] = [
   {
     id: "demo-pin-4",
     user_id: "demo-user-d",
+    group_id: "demo-group-b",
+    is_public: false,
+    group_ids: ["demo-group-b"],
     image_url: createDemoSvgDataUrl("#7c3aed", "#c026d3", "階段下のシェア本棚", "B班・コモンズ調査", "#f5d0fe"),
     thumbnail_url: createDemoSvgDataUrl("#7c3aed", "#c026d3", "階段下のシェア本棚", "B班・コモンズ調査", "#f5d0fe"),
     latitude: 35.65982,
@@ -104,6 +135,9 @@ export const DEMO_PINS: PinWithProfile[] = [
   {
     id: "demo-pin-5",
     user_id: "demo-user-a",
+    group_id: null,
+    is_public: true,
+    group_ids: ["demo-group-a"],
     image_url: createDemoSvgDataUrl("#e11d48", "#f59e0b", "ガードレールの反射材", "C班・夜間デザイン", "#fef08a"),
     thumbnail_url: createDemoSvgDataUrl("#e11d48", "#f59e0b", "ガードレールの反射材", "C班・夜間デザイン", "#fef08a"),
     latitude: 35.6612,
@@ -120,6 +154,9 @@ export const DEMO_PINS: PinWithProfile[] = [
   {
     id: "demo-pin-6",
     user_id: "demo-user-c",
+    group_id: "demo-group-a",
+    is_public: false,
+    group_ids: ["demo-group-a"],
     image_url: createDemoSvgDataUrl("#0f766e", "#0369a1", "軒先の雨樋プランター", "B班・水循環と植物", "#67e8f9"),
     thumbnail_url: createDemoSvgDataUrl("#0f766e", "#0369a1", "軒先の雨樋プランター", "B班・水循環と植物", "#67e8f9"),
     latitude: 35.6581,

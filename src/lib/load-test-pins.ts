@@ -104,6 +104,9 @@ export function generateLoadTestGridPins(
     pins.push({
       id: `loadtest-pin-${i + 1}`,
       user_id: `loadtest-user-${paletteIdx + 1}`,
+      group_id: null,
+      is_public: true,
+      group_ids: [],
       image_url: imageUrl,
       thumbnail_url: imageUrl,
       latitude,
