@@ -7,6 +7,8 @@ import * as THREE from "three";
 import type { ClusterNodeItem } from "@/types/database";
 import {
   buildPinNodeObject,
+  disposePinSlideshow,
+  updatePinSlideshow,
   type PinAnimationState,
 } from "./three/pin-mesh-builder";
 import { PinTextureManager } from "./three/pin-textures";
@@ -118,6 +120,9 @@ export class ThreePinLayer implements CustomLayerInterface {
 
   private clearSceneNodes(): void {
     for (const entry of this.pinStates.values()) {
+      if (entry.state.slideshow) {
+        disposePinSlideshow(entry.state.slideshow);
+      }
       this.scene.remove(entry.state.group);
     }
     this.pinStates.clear();
@@ -133,16 +138,26 @@ export class ThreePinLayer implements CustomLayerInterface {
     // 範囲外に出たピンだけ削除
     for (const [id, entry] of this.pinStates.entries()) {
       if (!nextIds.has(id)) {
+        if (entry.state.slideshow) {
+          disposePinSlideshow(entry.state.slideshow);
+        }
         this.scene.remove(entry.state.group);
         this.pinStates.delete(id);
         changed = true;
       }
     }
 
-    // 新しく入ったピンだけ生成
+    // 新しく入ったピンだけ生成（既存ピンはデータを更新してアニメーション継続）
     const now = performance.now();
     for (const node of this.nodes) {
-      if (this.pinStates.has(node.clusterId)) continue;
+      const existing = this.pinStates.get(node.clusterId);
+      if (existing) {
+        existing.state.node = node;
+        for (const mesh of existing.meshes) {
+          mesh.userData = { clusterNode: node };
+        }
+        continue;
+      }
       const nodeMeshes: THREE.Object3D[] = [];
       const state = buildPinNodeObject(
         node,
@@ -321,8 +336,38 @@ export class ThreePinLayer implements CustomLayerInterface {
       } else {
         state.avatarGroup.visible = true;
         state.avatarGroup.scale.setScalar(1);
-        state.boxBodyGroup.position.y = 3.2 + idleWave * 0.1;
-        state.exclamationGroup.rotation.y = elapsedSec * 0.85 + state.spinPhase;
+        state.boxBodyGroup.position.y = 3.3 + idleWave * 0.08;
+
+        if (state.slideshow && state.slideshow.pins.length > 1) {
+          const period = 5.0;
+          const slideSec = 0.5;
+          const holdSec = Math.max(0.1, period - slideSec);
+          const count = state.slideshow.pins.length;
+          const cycleIdx = Math.floor(elapsedSec / period);
+          const currentIdx = cycleIdx % count;
+          const nextIdx = (currentIdx + 1) % count;
+          const localSec = elapsedSec - cycleIdx * period;
+          const slideT =
+            localSec < holdSec
+              ? 0
+              : easeInOutCubic((localSec - holdSec) / slideSec);
+
+          // 普段はゆっくり回り、切り替わる瞬間だけシュッと1/4回転（90°）加速する
+          const slowSpinRad = elapsedSec * 0.42;
+          const turboSpinRad = (cycleIdx + slideT) * (Math.PI / 2);
+          state.exclamationGroup.rotation.y =
+            state.spinPhase + slowSpinRad + turboSpinRad;
+
+          updatePinSlideshow(
+            state.slideshow,
+            currentIdx,
+            nextIdx,
+            slideT,
+            this.textures
+          );
+        } else {
+          state.exclamationGroup.rotation.y = elapsedSec * 0.85 + state.spinPhase;
+        }
       }
     }
 

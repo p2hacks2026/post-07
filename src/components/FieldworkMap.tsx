@@ -103,7 +103,15 @@ export function FieldworkMap({
           if (p) memberPins.push(p);
         }
         if (memberPins.length > 0) {
-          const clusterId = `cluster-${props.cluster_id}-${memberPins.map((m) => m.id).join("_")}`;
+          memberPins.sort(
+            (a, b) =>
+              new Date(b.created_at).getTime() -
+              new Date(a.created_at).getTime()
+          );
+          const clusterId = `cluster-${memberPins
+            .map((m) => m.id)
+            .sort()
+            .join("_")}`;
           if (prevVisibleIds.has(clusterId) || isInsideScreen(lng, lat)) {
             nextVisibleIds.add(clusterId);
             clusterNodes.push({
