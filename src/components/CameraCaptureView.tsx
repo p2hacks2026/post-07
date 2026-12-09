@@ -7,7 +7,6 @@ import {
   Flashlight,
   Loader2,
   RefreshCw,
-  RotateCw,
   Smartphone,
   X,
 } from "lucide-react";
@@ -151,23 +150,6 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
   const [isCapturing, setIsCapturing] = useState(false);
   const [flashActive, setFlashActive] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
-  const [isPortrait, setIsPortrait] = useState<boolean>(() =>
-    typeof window !== "undefined"
-      ? window.innerHeight > window.innerWidth
-      : false
-  );
-
-  useEffect(() => {
-    const updateOrientation = () => {
-      setIsPortrait(window.innerHeight > window.innerWidth);
-    };
-    window.addEventListener("resize", updateOrientation);
-    window.addEventListener("orientationchange", updateOrientation);
-    return () => {
-      window.removeEventListener("resize", updateOrientation);
-      window.removeEventListener("orientationchange", updateOrientation);
-    };
-  }, []);
 
   const cleanupStream = useCallback(() => {
     stopMediaStream(streamRef.current, videoRef.current);
@@ -344,8 +326,6 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
     try {
       let origBlob: Blob | null = null;
       let thumbBlob: Blob | null = null;
-      const shouldRotateCCW90 = isPortrait;
-      const videoIsPortrait = videoEl.videoHeight > videoEl.videoWidth;
 
       const ImageCaptureApi = getImageCaptureCtor();
       if (ImageCaptureApi && track) {
@@ -355,25 +335,22 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
           const captured = await capturePhotoBlobToAspectBlobs(
             photoBlob,
             PIN_PHOTO_ASPECT_RATIO,
-            1800,
-            720,
-            shouldRotateCCW90,
-            shouldRotateCCW90 ? videoIsPortrait : undefined
+            1600,
+            640
           );
           origBlob = captured.origBlob;
           thumbBlob = captured.thumbBlob;
         } catch {
-          // takePhoto失敗または向き不一致時はvideoフレームから直接フォールバック
+          // takePhoto失敗時はvideoフレームから直接フォールバック
         }
       }
 
       if (!origBlob || !thumbBlob) {
         const captured = await captureVideoFrameToBlobs(
           videoEl,
-          1800,
-          720,
-          PIN_PHOTO_ASPECT_RATIO,
-          shouldRotateCCW90
+          1600,
+          640,
+          PIN_PHOTO_ASPECT_RATIO
         );
         origBlob = captured.origBlob;
         thumbBlob = captured.thumbBlob;
@@ -399,33 +376,25 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
     : [];
 
   return (
-    <div
-      className={`fixed inset-0 z-50 bg-black text-white flex ${
-        isPortrait ? "flex-col" : "flex-row"
-      } select-none`}
-    >
-      {/* ツールバー（縦画面時は上部=横持ち左、横画面時は左サイド） */}
-      <div
-        className={`relative z-20 flex items-center justify-between bg-black/75 ${
-          isPortrait
-            ? "flex-row px-4 pt-3 pb-2 border-b border-white/10"
-            : "flex-col w-16 px-2 py-4 border-r border-white/10"
-        }`}
-      >
+    <div className="fixed inset-0 z-50 bg-black text-white flex flex-col select-none">
+      {/* 上部ツールバー */}
+      <div className="relative z-20 flex items-center justify-between px-4 pt-4 pb-2 bg-gradient-to-b from-black/75 to-transparent">
         <button
           type="button"
           onClick={handleClose}
           className="flex items-center justify-center w-10 h-10 rounded-full bg-black/50 border border-white/15 backdrop-blur-md text-white hover:bg-black/70 transition"
           aria-label="カメラを閉じる"
         >
-          <X className={`w-5 h-5 ${isPortrait ? "rotate-90" : ""}`} />
+          <X className="w-5 h-5" />
         </button>
 
-        <div
-          className={`flex items-center gap-2 ${
-            isPortrait ? "flex-row" : "flex-col"
-          }`}
-        >
+        {isDevFallback && (
+          <span className="px-3 py-1 rounded-full bg-amber-500/90 text-zinc-950 text-[11px] font-bold shadow">
+            開発モード（PC / 前面カメラ）
+          </span>
+        )}
+
+        <div className="flex items-center gap-2">
           {torchSupported && status === "ready" && (
             <button
               type="button"
@@ -437,9 +406,7 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
               }`}
               aria-label="ライト切替"
             >
-              <Flashlight
-                className={`w-4 h-4 ${isPortrait ? "rotate-90" : ""}`}
-              />
+              <Flashlight className="w-4 h-4" />
             </button>
           )}
           {status === "ready" && (
@@ -453,95 +420,18 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
               }`}
               aria-label="4分割グリッド線切替"
             >
-              <Columns4
-                className={`w-4 h-4 ${isPortrait ? "rotate-90" : ""}`}
-              />
+              <Columns4 className="w-4 h-4" />
             </button>
           )}
         </div>
       </div>
 
-      {/* 中央ビューファインダーエリア（単一ツリーを維持して回転時のvideo再マウントを防ぐ） */}
-      <div
-        className={`relative flex-1 min-w-0 min-h-0 flex flex-col items-center justify-center overflow-hidden bg-black ${
-          isPortrait ? "px-14 py-3" : "gap-2.5 px-4 py-3"
-        }`}
-      >
-        {!isPortrait && isDevFallback && (
-          <span className="px-3 py-1 rounded-full bg-amber-500/90 text-zinc-950 text-[11px] font-bold shadow">
-            開発モード（PC / 前面カメラ）
-          </span>
-        )}
-
-        {/* 縦画面時の右側（横持ち時の上側）案内ラベル */}
-        {isPortrait && (
-          <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center w-10 z-20">
-            <div className="rotate-90 whitespace-nowrap flex items-center gap-2">
-              {isDevFallback && (
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/90 text-zinc-950 text-[10px] font-bold shadow">
-                  開発モード
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-zinc-200">
-                <RotateCw className="w-3 h-3 text-orange-400" />
-                <span>18 : 5 ・ 横向きに持って撮影</span>
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* 縦画面時の左側（横持ち時の下側）ズームコントロール */}
-        {isPortrait && status === "ready" && zoomRange && (
-          <div className="absolute left-1.5 top-1/2 -translate-y-1/2 flex flex-col items-center gap-2 z-20 w-11">
-            <span className="rotate-90 text-[10px] font-mono text-white/80 whitespace-nowrap py-1.5">
-              {zoomValue.toFixed(1)}x
-            </span>
-            {zoomPresets.map((preset) => {
-              const active = Math.abs(zoomValue - preset) < 0.15;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => handleChangeZoom(preset)}
-                  className={`w-8 h-8 rounded-full text-[10px] font-bold flex items-center justify-center transition ${
-                    active
-                      ? "bg-orange-500 text-white"
-                      : "bg-white/15 text-white/85 hover:bg-white/25"
-                  }`}
-                >
-                  <span className="rotate-90">{preset}x</span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => handleChangeZoom(zoomValue + 0.5)}
-              disabled={zoomValue >= zoomRange.max}
-              aria-label="ズーム拡大"
-              className="w-8 h-8 rounded-full bg-white/15 text-white text-xs font-bold flex items-center justify-center hover:bg-white/25 disabled:opacity-35"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              onClick={() => handleChangeZoom(zoomValue - 0.5)}
-              disabled={zoomValue <= zoomRange.min}
-              aria-label="ズーム縮小"
-              className="w-8 h-8 rounded-full bg-white/15 text-white text-xs font-bold flex items-center justify-center hover:bg-white/25 disabled:opacity-35"
-            >
-              -
-            </button>
-          </div>
-        )}
-
-        {/* 撮影枠コンテナ（縦画面時は5:18の縦枠、横画面時は18:5の横枠） */}
+      {/* 中央ビューファインダーエリア */}
+      <div className="relative flex-1 min-w-0 min-h-0 flex flex-col items-center justify-center gap-2.5 px-3 py-2 overflow-hidden bg-black">
+        {/* 16:12 撮影枠コンテナ */}
         <div
-          style={{ aspectRatio: isPortrait ? "5 / 18" : "18 / 5" }}
-          className={`relative overflow-hidden rounded-lg border-2 border-white/85 bg-zinc-950 shadow-2xl ${
-            isPortrait
-              ? "h-full max-h-[calc((100vw-7rem)*18/5)] max-w-full"
-              : "w-full max-w-[calc((100dvh-7.5rem)*18/5)]"
-          }`}
+          style={{ aspectRatio: "16 / 12" }}
+          className="relative w-full max-w-[calc((100dvh-16rem)*16/12)] overflow-hidden rounded-lg border-2 border-white/85 bg-zinc-950 shadow-2xl"
         >
           <video
             ref={videoRef}
@@ -551,22 +441,12 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
             className="w-full h-full object-cover"
           />
 
-          {/* 横幅4分割グリッド線（縦画面時は水平線3本、横画面時は垂直線3本） */}
+          {/* 横幅(16)を4等分するグリッド線（縦線3本） */}
           {status === "ready" && showGrid && (
             <div className="pointer-events-none absolute inset-0">
-              {isPortrait ? (
-                <>
-                  <div className="absolute inset-x-0 top-1/4 h-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
-                  <div className="absolute inset-x-0 top-1/2 h-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
-                  <div className="absolute inset-x-0 top-3/4 h-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
-                </>
-              ) : (
-                <>
-                  <div className="absolute inset-y-0 left-1/4 w-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
-                  <div className="absolute inset-y-0 left-1/2 w-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
-                  <div className="absolute inset-y-0 left-3/4 w-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
-                </>
-              )}
+              <div className="absolute inset-y-0 left-1/4 w-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
+              <div className="absolute inset-y-0 left-1/2 w-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
+              <div className="absolute inset-y-0 left-3/4 w-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
             </div>
           )}
 
@@ -576,15 +456,15 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
           )}
         </div>
 
-        {/* 横画面時のガイド＆ズームコントロール */}
-        {!isPortrait && (
-          <p className="text-[11px] font-medium text-white/65 tracking-wide">
-            18 : 5 ・ 横幅4分割ガイド
-          </p>
-        )}
+        <p className="text-[11px] font-medium text-white/65 tracking-wide">
+          16 : 12 ・ 横幅4分割ガイド
+        </p>
+      </div>
 
-        {!isPortrait && status === "ready" && zoomRange && (
-          <div className="w-full max-w-xs flex flex-col items-center gap-1.5 pt-0.5">
+      {/* 下部コントロールバー */}
+      <div className="relative z-20 px-5 pt-3 pb-8 bg-gradient-to-t from-black/85 via-black/60 to-transparent flex flex-col items-center gap-3.5">
+        {status === "ready" && zoomRange && (
+          <div className="w-full max-w-xs flex flex-col items-center gap-1.5">
             {zoomPresets.length > 1 && (
               <div className="flex items-center gap-2">
                 {zoomPresets.map((preset) => {
@@ -623,33 +503,22 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
             </div>
           </div>
         )}
-      </div>
 
-      {/* シャッターバー（縦画面時は下部=横持ち右、横画面時は右サイド） */}
-      <div
-        className={`relative z-20 bg-black/75 flex flex-col items-center justify-center gap-2 ${
-          isPortrait
-            ? "px-5 pt-3 pb-6 border-t border-white/10"
-            : "w-28 px-3 py-4 border-l border-white/10"
-        }`}
-      >
         <button
           type="button"
           onClick={handleShutter}
           disabled={status !== "ready" || isCapturing}
           aria-label="写真を撮影"
-          className="w-18 h-18 rounded-full border-4 border-white p-1.5 flex items-center justify-center transition active:scale-95 disabled:opacity-40"
+          className="w-20 h-20 rounded-full border-4 border-white p-1.5 flex items-center justify-center transition active:scale-95 disabled:opacity-40"
         >
           <span className="w-full h-full rounded-full bg-white flex items-center justify-center text-zinc-900">
             {isCapturing && <Loader2 className="w-6 h-6 animate-spin" />}
           </span>
         </button>
 
-        {!isPortrait && (
-          <p className="text-[11px] text-white/80 font-medium text-center leading-tight">
-            現地の「気づき」を撮影
-          </p>
-        )}
+        <p className="text-[11px] text-white/80 font-medium">
+          現地の「気づき」を撮影してください
+        </p>
       </div>
 
       {/* 起動中スピナー（全画面オーバーレイ） */}
@@ -749,7 +618,7 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
 
       {/* 撮影失敗通知 */}
       {captureError && (
-        <div className="absolute bottom-28 landscape:bottom-4 inset-x-4 z-30 mx-auto max-w-sm px-4 py-2.5 rounded-2xl bg-red-600/90 text-white text-xs font-semibold text-center shadow-lg">
+        <div className="absolute bottom-36 inset-x-4 z-30 mx-auto max-w-sm px-4 py-2.5 rounded-2xl bg-red-600/90 text-white text-xs font-semibold text-center shadow-lg">
           {captureError}
         </div>
       )}

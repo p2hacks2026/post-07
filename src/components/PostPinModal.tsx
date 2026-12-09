@@ -272,7 +272,7 @@ function PostPinFlow({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-xs font-bold text-zinc-700">
-                1. 撮影した写真（18:5）
+                1. 撮影した写真（16:12）
               </span>
               <button
                 type="button"
@@ -284,7 +284,7 @@ function PostPinFlow({
                 <span>撮り直す</span>
               </button>
             </div>
-            <div className="relative w-full aspect-[18/5] rounded-2xl overflow-hidden bg-zinc-100 border border-zinc-200">
+            <div className="relative w-full aspect-[16/12] rounded-2xl overflow-hidden bg-zinc-100 border border-zinc-200">
               {capturedPhoto && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
