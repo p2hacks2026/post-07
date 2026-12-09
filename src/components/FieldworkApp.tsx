@@ -312,7 +312,7 @@ export function FieldworkApp() {
         </div>
       </header>
 
-      <div className="absolute bottom-6 left-14 z-20 pointer-events-none hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-zinc-900/85 text-white text-xs backdrop-blur-xs shadow-lg">
+      <div className="absolute bottom-6 left-4 z-20 pointer-events-none hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-zinc-900/85 text-white text-xs backdrop-blur-xs shadow-lg">
         <Compass className="w-4 h-4 text-orange-400" />
         <span>
           3D「！」ピンをタップで詳細・重なりピンは展開図＆横スワイプ閲覧

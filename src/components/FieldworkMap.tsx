@@ -137,10 +137,6 @@ export function FieldworkMap({
     });
 
     mapRef.current = map;
-    map.addControl(
-      new maplibregl.NavigationControl({ visualizePitch: true }),
-      "bottom-left"
-    );
 
     const hideSymbolLayers = () => {
       const style = map.getStyle();
