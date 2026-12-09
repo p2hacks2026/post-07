@@ -4,10 +4,37 @@ import type { PinWithProfile } from "@/types/database";
 export class PinTextureManager {
   private textureCache = new Map<string, THREE.Texture>();
   private imageCache = new Map<string, HTMLImageElement>();
+  private loadingUrls = new Set<string>();
+  private imageVersion = 0;
   private onTextureUpdate: () => void;
 
   constructor(onTextureUpdate: () => void) {
     this.onTextureUpdate = onTextureUpdate;
+  }
+
+  public getImageVersion(): number {
+    return this.imageVersion;
+  }
+
+  public getOrLoadImage(url: string): HTMLImageElement | null {
+    const cached = this.imageCache.get(url);
+    if (cached) return cached;
+    if (!this.loadingUrls.has(url)) {
+      this.loadingUrls.add(url);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        this.loadingUrls.delete(url);
+        this.imageCache.set(url, img);
+        this.imageVersion += 1;
+        this.onTextureUpdate();
+      };
+      img.onerror = () => {
+        this.loadingUrls.delete(url);
+      };
+      img.src = url;
+    }
+    return null;
   }
 
   public dispose(): void {
