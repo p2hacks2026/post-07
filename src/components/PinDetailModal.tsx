@@ -10,6 +10,7 @@ import {
   Hash,
   Image as ImageIcon,
   Layers,
+  Lock,
   MapPin,
   Rotate3d,
   Trash2,
@@ -135,27 +136,6 @@ export function PinDetailModal({
                 左右スワイプで切替
               </span>
             )}
-            <span
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                currentPin.group_id
-                  ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
-                  : "bg-zinc-100 text-zinc-700 border border-zinc-200"
-              }`}
-            >
-              {currentPin.group_id ? (
-                <>
-                  <Users className="w-3 h-3" />
-                  <span className="max-w-[120px] truncate">
-                    {groupNameById[currentPin.group_id] ?? "グループ"}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Globe className="w-3 h-3" />
-                  <span>全体</span>
-                </>
-              )}
-            </span>
           </div>
           <button
             type="button"
@@ -307,6 +287,32 @@ export function PinDetailModal({
                   </button>
                 )}
               </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {currentPin.is_public && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+                <Globe className="w-3 h-3" />
+                <span>全体</span>
+              </span>
+            )}
+            {currentPin.group_ids.map((gid) => (
+              <span
+                key={gid}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
+              >
+                <Users className="w-3 h-3 shrink-0" />
+                <span className="max-w-[160px] truncate">
+                  {groupNameById[gid] ?? "グループ"}
+                </span>
+              </span>
+            ))}
+            {!currentPin.is_public && currentPin.group_ids.length === 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <Lock className="w-3 h-3" />
+                <span>自分のみ</span>
+              </span>
             )}
           </div>
 

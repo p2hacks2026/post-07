@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Bookmark,
   Check,
   ChevronUp,
   Globe,
@@ -10,13 +11,13 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import type { GroupWithRole } from "@/types/database";
+import type { GroupWithRole, MapScope } from "@/types/database";
 
 interface GroupSwitcherProps {
   groups: GroupWithRole[];
-  activeGroupId: string | null;
+  activeScope: MapScope;
   isAuthenticated: boolean;
-  onSelectGroup: (groupId: string | null) => void;
+  onSelectScope: (scope: MapScope) => void;
   onOpenCreate: () => void;
   onOpenJoin: () => void;
   onOpenDetail: (group: GroupWithRole) => void;
@@ -24,9 +25,9 @@ interface GroupSwitcherProps {
 
 export function GroupSwitcher({
   groups,
-  activeGroupId,
+  activeScope,
   isAuthenticated,
-  onSelectGroup,
+  onSelectScope,
   onOpenCreate,
   onOpenJoin,
   onOpenDetail,
@@ -35,9 +36,9 @@ export function GroupSwitcher({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const activeGroup =
-    activeGroupId === null
-      ? null
-      : (groups.find((g) => g.id === activeGroupId) ?? null);
+    activeScope.type === "group"
+      ? (groups.find((g) => g.id === activeScope.groupId) ?? null)
+      : null;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -65,13 +66,28 @@ export function GroupSwitcher({
     };
   }, [isOpen]);
 
+  const isPublicSelected = activeScope.type === "public";
+  const isMineSelected = activeScope.type === "mine";
+
+  const triggerLabel = activeGroup
+    ? activeGroup.name
+    : isMineSelected
+      ? "自分の記録"
+      : "全体";
+
+  const triggerStyle = activeGroup
+    ? "bg-indigo-600 text-white shadow-indigo-600/35 hover:bg-indigo-700"
+    : isMineSelected
+      ? "bg-emerald-600 text-white shadow-emerald-600/35 hover:bg-emerald-700"
+      : "bg-white text-zinc-900 shadow-zinc-900/15 hover:bg-zinc-50 border border-zinc-200";
+
   return (
     <div ref={containerRef} className="fixed bottom-6 left-4 z-30">
       {isOpen && (
         <div
-          className="absolute bottom-full left-0 mb-2.5 w-72 max-w-[calc(100vw-2rem)] rounded-3xl bg-white/98 backdrop-blur-md text-zinc-900 shadow-2xl border border-zinc-200/90 overflow-hidden"
+          className="absolute bottom-full left-0 mb-2.5 w-76 max-w-[calc(100vw-2rem)] rounded-3xl bg-white/98 backdrop-blur-md text-zinc-900 shadow-2xl border border-zinc-200/90 overflow-hidden"
           role="menu"
-          aria-label="表示グループ切替メニュー"
+          aria-label="表示する世界の切替メニュー"
         >
           <div className="px-4 pt-3.5 pb-2 border-b border-zinc-100 flex items-center justify-between">
             <span className="text-[11px] font-bold tracking-wide text-zinc-500 uppercase">
@@ -92,25 +108,25 @@ export function GroupSwitcher({
             )}
           </div>
 
-          <div className="p-2 max-h-60 overflow-y-auto space-y-1">
+          <div className="p-2 max-h-64 overflow-y-auto space-y-1">
             <button
               type="button"
               onClick={() => {
-                onSelectGroup(null);
+                onSelectScope({ type: "public" });
                 setIsOpen(false);
               }}
               className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl text-left text-xs font-semibold transition ${
-                activeGroupId === null
+                isPublicSelected
                   ? "bg-orange-50 text-orange-700 border border-orange-200"
                   : "hover:bg-zinc-100 text-zinc-800"
               }`}
               role="menuitemradio"
-              aria-checked={activeGroupId === null}
+              aria-checked={isPublicSelected}
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <span
                   className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
-                    activeGroupId === null
+                    isPublicSelected
                       ? "bg-orange-500 text-white"
                       : "bg-zinc-100 text-zinc-600"
                   }`}
@@ -119,13 +135,46 @@ export function GroupSwitcher({
                 </span>
                 <span className="truncate">全体（パブリック）</span>
               </span>
-              {activeGroupId === null && (
+              {isPublicSelected && (
                 <Check className="w-4 h-4 text-orange-600 shrink-0" />
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                onSelectScope({ type: "mine" });
+                setIsOpen(false);
+              }}
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl text-left text-xs font-semibold transition ${
+                isMineSelected
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                  : "hover:bg-zinc-100 text-zinc-800"
+              }`}
+              role="menuitemradio"
+              aria-checked={isMineSelected}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
+                    isMineSelected
+                      ? "bg-emerald-600 text-white"
+                      : "bg-zinc-100 text-zinc-600"
+                  }`}
+                >
+                  <Bookmark className="w-4 h-4" />
+                </span>
+                <span className="truncate">自分の記録（自分の投稿のみ）</span>
+              </span>
+              {isMineSelected && (
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+              )}
+            </button>
+
             {groups.map((group) => {
-              const isSelected = activeGroupId === group.id;
+              const isSelected =
+                activeScope.type === "group" &&
+                activeScope.groupId === group.id;
               return (
                 <div
                   key={group.id}
@@ -138,7 +187,7 @@ export function GroupSwitcher({
                   <button
                     type="button"
                     onClick={() => {
-                      onSelectGroup(group.id);
+                      onSelectScope({ type: "group", groupId: group.id });
                       setIsOpen(false);
                     }}
                     className={`flex-1 min-w-0 flex items-center justify-between gap-2 pl-3 pr-2 py-2.5 text-left text-xs font-semibold ${
@@ -182,7 +231,7 @@ export function GroupSwitcher({
 
             {!isAuthenticated && (
               <p className="px-3 py-2 text-[11px] text-zinc-500 leading-relaxed">
-                Googleログインすると、グループの作成・参加やグループ内の閲覧ができます。
+                Googleログインすると、自分の記録やグループの作成・参加・閲覧ができます。
               </p>
             )}
           </div>
@@ -218,22 +267,18 @@ export function GroupSwitcher({
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`flex items-center gap-2 pl-3 pr-3.5 py-3.5 rounded-full font-bold text-xs sm:text-sm shadow-xl transition active:scale-95 ring-4 ring-white/80 max-w-[52vw] sm:max-w-[260px] ${
-          activeGroup
-            ? "bg-indigo-600 text-white shadow-indigo-600/35 hover:bg-indigo-700"
-            : "bg-white text-zinc-900 shadow-zinc-900/15 hover:bg-zinc-50 border border-zinc-200"
-        }`}
+        className={`flex items-center gap-2 pl-3 pr-3.5 py-3.5 rounded-full font-bold text-xs sm:text-sm shadow-xl transition active:scale-95 ring-4 ring-white/80 max-w-[52vw] sm:max-w-[260px] ${triggerStyle}`}
         aria-expanded={isOpen}
         aria-haspopup="menu"
       >
         {activeGroup ? (
           <Users className="w-4 h-4 shrink-0" />
+        ) : isMineSelected ? (
+          <Bookmark className="w-4 h-4 shrink-0" />
         ) : (
           <Globe className="w-4 h-4 text-orange-500 shrink-0" />
         )}
-        <span className="truncate">
-          {activeGroup ? activeGroup.name : "全体"}
-        </span>
+        <span className="truncate">{triggerLabel}</span>
         <ChevronUp
           className={`w-4 h-4 shrink-0 transition-transform ${
             isOpen ? "rotate-180" : ""
