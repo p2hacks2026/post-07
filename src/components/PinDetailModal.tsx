@@ -1,16 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
+  Box,
   Calendar,
   ChevronLeft,
   ChevronRight,
   Hash,
+  Image as ImageIcon,
   Layers,
   MapPin,
+  Rotate3d,
   Trash2,
   X,
 } from "lucide-react";
+import { PinDetail3DViewer } from "@/components/PinDetail3DViewer";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 
 interface PinDetailModalProps {
@@ -29,9 +33,11 @@ export function PinDetailModal({
   onSelectTag,
 }: PinDetailModalProps) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [viewMode, setViewMode] = useState<"3d" | "image">("3d");
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const backdropPointerDownRef = useRef(false);
 
   if (!clusterNode || clusterNode.pins.length === 0) return null;
 
@@ -89,7 +95,15 @@ export function PinDetailModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-5"
-      onClick={onClose}
+      onPointerDown={(e) => {
+        backdropPointerDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropPointerDownRef.current && e.target === e.currentTarget) {
+          onClose();
+        }
+        backdropPointerDownRef.current = false;
+      }}
     >
       <div
         className="relative w-full max-w-lg rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
@@ -127,13 +141,53 @@ export function PinDetailModal({
           </button>
         </div>
 
-        <div className="relative bg-zinc-950 flex items-center justify-center aspect-square max-h-[45vh] w-full overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={currentPin.image_url}
-            alt={currentPin.caption || "気づき画像"}
-            className="w-full h-full object-contain select-none"
-          />
+        <div
+          className="relative bg-gradient-to-b from-zinc-900 via-zinc-950 to-zinc-900 flex items-center justify-center h-[48vh] min-h-[300px] max-h-[440px] w-full overflow-hidden"
+          onTouchStart={(e) => {
+            if (viewMode === "3d") e.stopPropagation();
+          }}
+          onTouchEnd={(e) => {
+            if (viewMode === "3d") e.stopPropagation();
+          }}
+        >
+          {viewMode === "3d" ? (
+            <PinDetail3DViewer pin={currentPin} />
+          ) : (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={currentPin.image_url}
+              alt={currentPin.caption || "気づき画像"}
+              className="w-full h-full object-contain select-none"
+            />
+          )}
+
+          {viewMode === "3d" && (
+            <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 text-white/90 text-[11px] font-medium backdrop-blur-xs">
+              <Rotate3d className="w-3.5 h-3.5 text-orange-400" />
+              <span>スワイプで3D回転</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() =>
+              setViewMode((prev) => (prev === "3d" ? "image" : "3d"))
+            }
+            className="absolute top-3 right-3 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white text-xs font-semibold backdrop-blur-xs shadow-md transition"
+            title={viewMode === "3d" ? "元の写真を表示" : "3Dモデルを表示"}
+          >
+            {viewMode === "3d" ? (
+              <>
+                <ImageIcon className="w-3.5 h-3.5" />
+                <span>写真</span>
+              </>
+            ) : (
+              <>
+                <Box className="w-3.5 h-3.5" />
+                <span>3D</span>
+              </>
+            )}
+          </button>
 
           {pins.length > 1 && (
             <>
