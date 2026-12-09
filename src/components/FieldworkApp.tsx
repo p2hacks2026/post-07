@@ -156,22 +156,28 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
         .eq("user_id", uid)
         .order("joined_at", { ascending: true });
 
-      if (error || !data) return;
+      if (error) {
+        console.error("Failed to load groups:", error);
+        return;
+      }
+      if (!data) return;
 
       type MemberWithGroupRow = {
         role: "owner" | "member";
-        groups: GroupRow | null;
+        groups: GroupRow | GroupRow[] | null;
       };
 
       const rows = data as unknown as MemberWithGroupRow[];
       const nextGroups: GroupWithRole[] = rows
-        .filter((row): row is { role: "owner" | "member"; groups: GroupRow } =>
-          Boolean(row.groups),
-        )
-        .map((row) => ({
-          ...row.groups,
-          role: row.role,
-        }));
+        .map((row) => {
+          const group = Array.isArray(row.groups) ? row.groups[0] : row.groups;
+          if (!group) return null;
+          return {
+            ...group,
+            role: row.role,
+          };
+        })
+        .filter((g): g is GroupWithRole => g !== null);
 
       setDbGroups(nextGroups);
 
