@@ -58,7 +58,7 @@ create or replace function public.generate_group_code()
 returns text
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   raw_bytes bytea;
@@ -286,7 +286,20 @@ $$;
 grant execute on function public.get_group_preview_by_code(text) to anon, authenticated;
 
 -- ============================================================================
--- 7. Realtime 購読の有効化
+-- 7. Realtime 購読の有効化（冪等） & PostgREST スキーマリロード
 -- ============================================================================
-alter publication supabase_realtime add table public.groups;
-alter publication supabase_realtime add table public.group_members;
+do $$
+begin
+  alter publication supabase_realtime add table public.groups;
+exception when duplicate_object then
+  null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.group_members;
+exception when duplicate_object then
+  null;
+end $$;
+
+notify pgrst, 'reload schema';
