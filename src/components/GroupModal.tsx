@@ -465,7 +465,7 @@ function GroupModalBody({
                       <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 space-y-2.5">
                         <p className="text-xs font-semibold text-red-800">
                           グループ「{displayGroup.name}
-                          」を削除すると、グループ内のすべての投稿も削除されます。本当によろしいですか？
+                          」を削除すると、このグループへの共有が解除されます（全体や他グループへの同時投稿、各メンバーの自分の記録は残ります）。本当によろしいですか？
                         </p>
                         <div className="flex items-center gap-2">
                           <button

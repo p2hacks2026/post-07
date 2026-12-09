@@ -33,10 +33,16 @@ export type GroupPreview = {
   member_count: number;
 };
 
+export type MapScope =
+  | { type: "public" }
+  | { type: "mine" }
+  | { type: "group"; groupId: string };
+
 export type PinRow = {
   id: string;
   user_id: string;
   group_id: string | null;
+  is_public: boolean;
   image_url: string;
   thumbnail_url: string | null;
   latitude: number;
@@ -46,8 +52,15 @@ export type PinRow = {
   created_at: string;
 };
 
+export type PinGroupRow = {
+  pin_id: string;
+  group_id: string;
+  created_at: string;
+};
+
 export type PinWithProfile = PinRow & {
   profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
+  group_ids: string[];
 };
 
 export type ClusterNodeItem = {
@@ -140,6 +153,7 @@ export type Database = {
           id?: string;
           user_id: string;
           group_id?: string | null;
+          is_public?: boolean;
           image_url: string;
           thumbnail_url?: string | null;
           latitude: number;
@@ -152,6 +166,7 @@ export type Database = {
           id?: string;
           user_id?: string;
           group_id?: string | null;
+          is_public?: boolean;
           image_url?: string;
           thumbnail_url?: string | null;
           latitude?: number;
@@ -177,6 +192,35 @@ export type Database = {
           },
         ];
       };
+      pin_groups: {
+        Row: PinGroupRow;
+        Insert: {
+          pin_id: string;
+          group_id: string;
+          created_at?: string;
+        };
+        Update: {
+          pin_id?: string;
+          group_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pin_groups_pin_id_fkey";
+            columns: ["pin_id"];
+            isOneToOne: false;
+            referencedRelation: "pins";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pin_groups_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "groups";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -193,6 +237,19 @@ export type Database = {
       get_group_preview_by_code: {
         Args: { p_code: string };
         Returns: GroupPreview[];
+      };
+      create_pin: {
+        Args: {
+          p_image_url: string;
+          p_thumbnail_url: string | null;
+          p_latitude: number;
+          p_longitude: number;
+          p_caption?: string | null;
+          p_tags?: string[];
+          p_is_public?: boolean;
+          p_group_ids?: string[];
+        };
+        Returns: PinRow;
       };
     };
     Enums: {

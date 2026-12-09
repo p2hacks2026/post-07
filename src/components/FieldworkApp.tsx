@@ -16,6 +16,8 @@ import type {
   ClusterNodeItem,
   GroupRow,
   GroupWithRole,
+  MapScope,
+  PinRow,
   PinWithProfile,
   ProfileRow,
 } from "@/types/database";
@@ -62,13 +64,15 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
 
   const [dbGroups, setDbGroups] = useState<GroupWithRole[]>([]);
   const [demoGroups, setDemoGroups] = useState<GroupWithRole[]>(DEMO_GROUPS);
-  const [activeGroupId, setActiveGroupId] = useState<string | null>(() => {
-    if (!supabaseReady && initialGroupId) {
-      return DEMO_GROUPS.some((g) => g.id === initialGroupId)
-        ? initialGroupId
-        : null;
+  const [activeScope, setActiveScope] = useState<MapScope>(() => {
+    if (
+      !supabaseReady &&
+      initialGroupId &&
+      DEMO_GROUPS.some((g) => g.id === initialGroupId)
+    ) {
+      return { type: "group", groupId: initialGroupId };
     }
-    return null;
+    return { type: "public" };
   });
   const pendingInitialGroupIdRef = useRef<string | null>(initialGroupId);
 
@@ -128,11 +132,35 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("pins")
-      .select("*, profiles(id, name, icon_url)")
+      .select("*, profiles(id, name, icon_url), pin_groups(group_id)")
       .order("created_at", { ascending: false });
 
-    if (!error && data) {
-      const loaded = data as unknown as PinWithProfile[];
+    if (error) {
+      console.error("Failed to load pins:", error);
+      return;
+    }
+
+    if (data) {
+      type RawPinRow = PinRow & {
+        profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
+        pin_groups: { group_id: string }[] | null;
+      };
+      const rows = data as unknown as RawPinRow[];
+      const loaded: PinWithProfile[] = rows.map((row) => ({
+        id: row.id,
+        user_id: row.user_id,
+        group_id: row.group_id,
+        is_public: row.is_public,
+        image_url: row.image_url,
+        thumbnail_url: row.thumbnail_url,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        caption: row.caption,
+        tags: row.tags,
+        created_at: row.created_at,
+        profiles: row.profiles,
+        group_ids: (row.pin_groups ?? []).map((pg) => pg.group_id),
+      }));
       setDbPins(loaded);
       if (loaded.length === 0) {
         setShowDemoPins(true);
@@ -145,7 +173,7 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
       if (!supabaseReady) return;
       if (!uid) {
         setDbGroups([]);
-        setActiveGroupId(null);
+        setActiveScope({ type: "public" });
         return;
       }
 
@@ -183,14 +211,17 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
 
       const pendingId = pendingInitialGroupIdRef.current;
       if (pendingId && nextGroups.some((g) => g.id === pendingId)) {
-        setActiveGroupId(pendingId);
+        setActiveScope({ type: "group", groupId: pendingId });
         pendingInitialGroupIdRef.current = null;
         if (typeof window !== "undefined" && window.location.search) {
           window.history.replaceState(null, "", "/");
         }
       } else {
-        setActiveGroupId((prev) =>
-          prev && !nextGroups.some((g) => g.id === prev) ? null : prev,
+        setActiveScope((prev) =>
+          prev.type === "group" &&
+          !nextGroups.some((g) => g.id === prev.groupId)
+            ? { type: "public" }
+            : prev,
         );
       }
     },
@@ -220,7 +251,7 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
         setUserId(null);
         setProfile(null);
         setDbGroups([]);
-        setActiveGroupId(null);
+        setActiveScope({ type: "public" });
         await loadPins();
         return;
       }
@@ -272,6 +303,13 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "pins" },
+        () => {
+          loadPins();
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "pin_groups" },
         () => {
           loadPins();
         },
@@ -351,13 +389,19 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
     });
   }, [dbPins, demoPins, loadTestPins, showDemoPins]);
 
-  // 表示先（全体 or 特定グループ）の単一切替フィルタ
+  // 表示先（全体 / 自分の記録 / 特定グループ）の単一切替フィルタ
   const scopedPins = useMemo(() => {
-    if (activeGroupId === null) {
-      return activePinsSource.filter((pin) => pin.group_id === null);
+    if (activeScope.type === "public") {
+      return activePinsSource.filter((pin) => pin.is_public);
     }
-    return activePinsSource.filter((pin) => pin.group_id === activeGroupId);
-  }, [activePinsSource, activeGroupId]);
+    if (activeScope.type === "mine") {
+      if (!userId) return [];
+      return activePinsSource.filter((pin) => pin.user_id === userId);
+    }
+    return activePinsSource.filter((pin) =>
+      pin.group_ids.includes(activeScope.groupId),
+    );
+  }, [activePinsSource, activeScope, userId]);
 
   // 現在の表示スコープ内でハッシュタグ一覧と出現回数を集計
   const allTagsWithCount = useMemo(() => {
@@ -388,8 +432,12 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
     return map;
   }, [myGroups]);
 
-  const handleSelectGroup = (groupId: string | null) => {
-    setActiveGroupId(groupId);
+  const handleSelectScope = (scope: MapScope) => {
+    if (scope.type === "mine" && supabaseReady && !userId) {
+      setIsProfileModalOpen(true);
+      return;
+    }
+    setActiveScope(scope);
     setSelectedTags([]);
     setActiveClusterNode(null);
   };
@@ -407,8 +455,21 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
       setDemoPins((prev) => [newPin, ...prev]);
       setShowDemoPins(true);
     }
-    if (activeGroupId !== newPin.group_id) {
-      setActiveGroupId(newPin.group_id);
+
+    const visibleInCurrentScope =
+      (activeScope.type === "public" && newPin.is_public) ||
+      (activeScope.type === "mine" && newPin.user_id === userId) ||
+      (activeScope.type === "group" &&
+        newPin.group_ids.includes(activeScope.groupId));
+
+    if (!visibleInCurrentScope) {
+      if (newPin.group_ids.length > 0) {
+        setActiveScope({ type: "group", groupId: newPin.group_ids[0] });
+      } else if (newPin.is_public) {
+        setActiveScope({ type: "public" });
+      } else {
+        setActiveScope({ type: "mine" });
+      }
       setSelectedTags([]);
     }
   };
@@ -454,7 +515,7 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
         prev.some((g) => g.id === group.id) ? prev : [...prev, group],
       );
     }
-    setActiveGroupId(group.id);
+    setActiveScope({ type: "group", groupId: group.id });
     setSelectedTags([]);
   };
 
@@ -469,20 +530,36 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
         prev.some((g) => g.id === group.id) ? prev : [...prev, group],
       );
     }
-    setActiveGroupId(group.id);
+    setActiveScope({ type: "group", groupId: group.id });
     setSelectedTags([]);
   };
 
   const handleGroupRemoved = (groupId: string) => {
+    const pruneGroupFromPins = (pinsList: PinWithProfile[]) =>
+      pinsList
+        .map((pin) => {
+          if (!pin.group_ids.includes(groupId)) return pin;
+          return {
+            ...pin,
+            group_ids: pin.group_ids.filter((id) => id !== groupId),
+          };
+        })
+        .filter(
+          (pin) =>
+            pin.is_public ||
+            pin.user_id === userId ||
+            pin.group_ids.length > 0,
+        );
+
     if (supabaseReady && !groupId.startsWith("demo-")) {
       setDbGroups((prev) => prev.filter((g) => g.id !== groupId));
-      setDbPins((prev) => prev.filter((p) => p.group_id !== groupId));
+      setDbPins(pruneGroupFromPins);
     } else {
       setDemoGroups((prev) => prev.filter((g) => g.id !== groupId));
-      setDemoPins((prev) => prev.filter((p) => p.group_id !== groupId));
+      setDemoPins(pruneGroupFromPins);
     }
-    if (activeGroupId === groupId) {
-      setActiveGroupId(null);
+    if (activeScope.type === "group" && activeScope.groupId === groupId) {
+      setActiveScope({ type: "public" });
       setSelectedTags([]);
     }
     setActiveClusterNode(null);
@@ -496,7 +573,7 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
     setUserId(null);
     setProfile(null);
     setDbGroups([]);
-    setActiveGroupId(null);
+    setActiveScope({ type: "public" });
     setIsProfileModalOpen(false);
   };
 
@@ -608,9 +685,9 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
 
       <GroupSwitcher
         groups={myGroups}
-        activeGroupId={activeGroupId}
+        activeScope={activeScope}
         isAuthenticated={!supabaseReady || Boolean(userId)}
-        onSelectGroup={handleSelectGroup}
+        onSelectScope={handleSelectScope}
         onOpenCreate={() => handleOpenGroupAction("create")}
         onOpenJoin={() => handleOpenGroupAction("join")}
         onOpenDetail={(group) =>
@@ -678,7 +755,7 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
         isSupabaseReady={supabaseReady}
         defaultCenter={userLocation ?? mapCenter}
         myGroups={myGroups}
-        activeGroupId={activeGroupId}
+        activeScope={activeScope}
         onPinCreated={handlePinCreated}
       />
 
@@ -696,7 +773,11 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
         onGroupJoined={handleGroupJoined}
         onGroupLeft={handleGroupRemoved}
         onGroupDeleted={handleGroupRemoved}
-        onSelectGroup={handleSelectGroup}
+        onSelectGroup={(groupId) =>
+          handleSelectScope(
+            groupId ? { type: "group", groupId } : { type: "public" },
+          )
+        }
       />
 
       <PinDetailModal
