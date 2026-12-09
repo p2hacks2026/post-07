@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Compass, Eye, Plus, User } from "lucide-react";
+import { Camera, Compass, Eye, User } from "lucide-react";
 import { FieldworkMap } from "@/components/FieldworkMap";
 import { HashtagFilterBar } from "@/components/HashtagFilterBar";
 import { PinDetailModal } from "@/components/PinDetailModal";
@@ -323,9 +323,9 @@ export function FieldworkApp() {
         type="button"
         onClick={handleOpenPostModal}
         className="fixed bottom-6 right-5 z-30 flex items-center gap-2 px-5 py-4 rounded-full bg-orange-500 text-white font-extrabold text-sm shadow-xl shadow-orange-500/40 hover:bg-orange-600 active:scale-95 transition ring-4 ring-white/80"
-        aria-label="新しい気づきを投稿"
+        aria-label="新しい気づきを撮影して投稿"
       >
-        <Plus className="w-5 h-5 stroke-[2.8]" />
+        <Camera className="w-5 h-5 stroke-[2.4]" />
         <span>気づきを投稿</span>
       </button>
 
@@ -345,7 +345,6 @@ export function FieldworkApp() {
         userId={userId}
         profile={profile}
         isSupabaseReady={supabaseReady}
-        existingTags={allTagsWithCount.map((t) => t.tag)}
         defaultCenter={mapCenter}
         onPinCreated={handlePinCreated}
       />

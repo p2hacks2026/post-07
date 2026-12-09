@@ -89,14 +89,14 @@ export function buildPinNodeObject(
   const avatarGroup = new THREE.Group();
 
   // 下部（アイコン球体パーツ：最大3つ＋「+N」バッジ球体）
-  avatarGroup.position.set(0, 0.72, 0);
+  avatarGroup.position.set(0, 0.7, 0);
   exclamationGroup.add(avatarGroup);
 
-  const sphereRadius = 0.52;
+  const sphereRadius = 0.5;
   const maxSpheres = Math.min(node.pins.length, 3);
   const hasMoreBadge = node.pins.length > 3;
   const totalItems = maxSpheres + (hasMoreBadge ? 1 : 0);
-  const spacing = 0.68;
+  const spacing = 0.65;
   const startX = -((totalItems - 1) * spacing) / 2;
 
   for (let i = 0; i < maxSpheres; i++) {
@@ -146,10 +146,10 @@ export function buildPinNodeObject(
   }
 
   // 上部（1枚は1枚画像のUV分割折りたたみ直方体、複数枚は各面1枚ずつの多角柱）
-  boxBodyGroup.position.set(0, 3.2, 0);
+  const pinCount = node.pins.length;
+  boxBodyGroup.position.set(0, pinCount === 1 ? 3.3 : 3.2, 0);
   exclamationGroup.add(boxBodyGroup);
 
-  const pinCount = node.pins.length;
   let foldControl: PinAnimationState["foldControl"];
 
   if (pinCount === 1) {
@@ -158,9 +158,9 @@ export function buildPinNodeObject(
       pin.thumbnail_url || pin.image_url
     );
 
-    const boxWidth = 1.2;
-    const boxHeight = 3.4;
-    const boxDepth = 0.8;
+    const boxWidth = 1.0;
+    const boxHeight = 3.6;
+    const boxDepth = 1.0;
 
     const perimeter = 2 * (boxWidth + boxDepth);
     const u0 = 0;
