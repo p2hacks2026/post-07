@@ -95,8 +95,8 @@ async function drawSquareThumbnailWebp(
   return canvasToWebpBlob(canvas, quality);
 }
 
-export const PIN_PHOTO_ASPECT_WIDTH = 18;
-export const PIN_PHOTO_ASPECT_HEIGHT = 5;
+export const PIN_PHOTO_ASPECT_WIDTH = 16;
+export const PIN_PHOTO_ASPECT_HEIGHT = 12;
 export const PIN_PHOTO_ASPECT_RATIO =
   PIN_PHOTO_ASPECT_WIDTH / PIN_PHOTO_ASPECT_HEIGHT;
 
@@ -130,13 +130,10 @@ async function drawAspectCroppedWebp(
   srcHeight: number,
   targetAspect: number,
   maxWidth: number,
-  quality: number,
-  rotateCCW90 = false
+  quality: number
 ): Promise<Blob> {
-  const cropAspect = rotateCCW90 ? 1 / targetAspect : targetAspect;
-  const crop = computeCenterCropRect(srcWidth, srcHeight, cropAspect);
-  const longSide = rotateCCW90 ? crop.sh : crop.sw;
-  const outW = Math.max(1, Math.round(Math.min(maxWidth, longSide)));
+  const crop = computeCenterCropRect(srcWidth, srcHeight, targetAspect);
+  const outW = Math.max(1, Math.round(Math.min(maxWidth, crop.sw)));
   const outH = Math.max(1, Math.round(outW / targetAspect));
 
   const canvas = document.createElement("canvas");
@@ -148,35 +145,17 @@ async function drawAspectCroppedWebp(
     throw new Error("Canvas 2D context could not be initialized");
   }
 
-  if (rotateCCW90) {
-    ctx.save();
-    ctx.translate(0, outH);
-    ctx.rotate(-Math.PI / 2);
-    ctx.drawImage(
-      source,
-      crop.sx,
-      crop.sy,
-      crop.sw,
-      crop.sh,
-      0,
-      0,
-      outH,
-      outW
-    );
-    ctx.restore();
-  } else {
-    ctx.drawImage(
-      source,
-      crop.sx,
-      crop.sy,
-      crop.sw,
-      crop.sh,
-      0,
-      0,
-      outW,
-      outH
-    );
-  }
+  ctx.drawImage(
+    source,
+    crop.sx,
+    crop.sy,
+    crop.sw,
+    crop.sh,
+    0,
+    0,
+    outW,
+    outH
+  );
   return canvasToWebpBlob(canvas, quality);
 }
 
@@ -211,42 +190,24 @@ export async function generateThumbnailBlob(
 }
 
 /**
- * 静止画Blobを中央から指定アスペクト比（既定18:5）で切り抜き、オリジナルWebPとサムネイルWebPを生成する
+ * 静止画Blobを中央から指定アスペクト比（既定16:12）で切り抜き、オリジナルWebPとサムネイルWebPを生成する
  */
 export async function capturePhotoBlobToAspectBlobs(
   source: Blob,
   targetAspect = PIN_PHOTO_ASPECT_RATIO,
-  maxWidth = 1800,
-  thumbMaxWidth = 720,
-  rotateCCW90 = false,
-  expectedPortrait?: boolean
+  maxWidth = 1600,
+  thumbMaxWidth = 640
 ): Promise<{ origBlob: Blob; thumbBlob: Blob }> {
   const img = await loadImageFromBlob(source);
-  if (
-    expectedPortrait !== undefined &&
-    img.height > img.width !== expectedPortrait
-  ) {
-    throw new Error("Orientation mismatch between photo and preview");
-  }
-
   const [origBlob, thumbBlob] = await Promise.all([
-    drawAspectCroppedWebp(
-      img,
-      img.width,
-      img.height,
-      targetAspect,
-      maxWidth,
-      0.86,
-      rotateCCW90
-    ),
+    drawAspectCroppedWebp(img, img.width, img.height, targetAspect, maxWidth, 0.86),
     drawAspectCroppedWebp(
       img,
       img.width,
       img.height,
       targetAspect,
       thumbMaxWidth,
-      0.84,
-      rotateCCW90
+      0.84
     ),
   ]);
 
@@ -254,14 +215,13 @@ export async function capturePhotoBlobToAspectBlobs(
 }
 
 /**
- * HTMLVideoElement の実ピクセル解像度から直接、指定アスペクト比（既定18:5）のオリジナルWebPとサムネイルWebPを1パスで生成する
+ * HTMLVideoElement の実ピクセル解像度から直接、指定アスペクト比（既定16:12）のオリジナルWebPとサムネイルWebPを1パスで生成する
  */
 export async function captureVideoFrameToBlobs(
   video: HTMLVideoElement,
-  maxWidth = 1800,
-  thumbMaxWidth = 720,
-  targetAspect = PIN_PHOTO_ASPECT_RATIO,
-  rotateCCW90 = false
+  maxWidth = 1600,
+  thumbMaxWidth = 640,
+  targetAspect = PIN_PHOTO_ASPECT_RATIO
 ): Promise<{ origBlob: Blob; thumbBlob: Blob }> {
   const srcWidth = video.videoWidth;
   const srcHeight = video.videoHeight;
@@ -270,23 +230,14 @@ export async function captureVideoFrameToBlobs(
   }
 
   const [origBlob, thumbBlob] = await Promise.all([
-    drawAspectCroppedWebp(
-      video,
-      srcWidth,
-      srcHeight,
-      targetAspect,
-      maxWidth,
-      0.86,
-      rotateCCW90
-    ),
+    drawAspectCroppedWebp(video, srcWidth, srcHeight, targetAspect, maxWidth, 0.86),
     drawAspectCroppedWebp(
       video,
       srcWidth,
       srcHeight,
       targetAspect,
       thumbMaxWidth,
-      0.84,
-      rotateCCW90
+      0.84
     ),
   ]);
 
