@@ -177,7 +177,7 @@ export class ThreePinLayer implements CustomLayerInterface {
           state.avatarGroup.scale.setScalar(Math.max(sphereProgress, 0.001));
         }
 
-        state.boxBodyGroup.position.y = 3.2 + idleWave * 0.08;
+        state.boxBodyGroup.position.y = 3.3 + idleWave * 0.08;
         state.exclamationGroup.rotation.y =
           elapsedSec > 0.6 ? (elapsedSec - 0.6) * 0.9 : 0;
       } else {
@@ -252,7 +252,7 @@ export class ThreePinLayer implements CustomLayerInterface {
     let closestNode: ClusterNodeItem | null = null;
     let minDistancePx = 56;
     for (const state of this.pinStates.values()) {
-      for (const localY of [0.72, 2.8]) {
+      for (const localY of [0.7, 3.0]) {
         const worldPos = new THREE.Vector3(0, localY, 0).applyMatrix4(
           state.billboardGroup.matrixWorld
         );

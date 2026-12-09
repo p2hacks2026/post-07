@@ -1,23 +1,19 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  Camera,
-  Hash,
   Loader2,
   MapPin,
   Navigation,
-  Plus,
+  RotateCcw,
   Send,
   X,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import {
-  convertToWebpBlob,
-  generateThumbnailBlob,
-  normalizeHashtag,
-  normalizeTagList,
-} from "@/lib/image-utils";
+  CameraCaptureView,
+  type CapturedPhoto,
+} from "@/components/CameraCaptureView";
+import { createClient } from "@/lib/supabase/client";
 import type { PinWithProfile, ProfileRow } from "@/types/database";
 
 interface PostPinModalProps {
@@ -26,26 +22,30 @@ interface PostPinModalProps {
   userId: string | null;
   profile: ProfileRow | null;
   isSupabaseReady: boolean;
-  existingTags: string[];
   defaultCenter: { lat: number; lng: number };
   onPinCreated: (newPin: PinWithProfile) => void;
 }
 
-export function PostPinModal({
-  isOpen,
+export function PostPinModal(props: PostPinModalProps) {
+  if (!props.isOpen) return null;
+  return <PostPinFlow {...props} />;
+}
+
+function PostPinFlow({
   onClose,
   userId,
   profile,
   isSupabaseReady,
-  existingTags,
   defaultCenter,
   onPinCreated,
 }: PostPinModalProps) {
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [step, setStep] = useState<"camera" | "review">("camera");
+  const [capturedPhoto, setCapturedPhoto] = useState<CapturedPhoto | null>(
+    null
+  );
+  const previewUrlRef = useRef<string | null>(null);
+
   const [caption, setCaption] = useState("");
-  const [tagInput, setTagInput] = useState("");
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
     null
   );
@@ -56,6 +56,19 @@ export function PostPinModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const activeCoords = coords ?? defaultCenter;
+
+  const revokePreviewUrl = () => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokePreviewUrl();
+    };
+  }, []);
 
   const fetchCurrentGps = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -79,7 +92,6 @@ export function PostPinModal({
   };
 
   useEffect(() => {
-    if (!isOpen) return;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
 
     navigator.geolocation.getCurrentPosition(
@@ -95,58 +107,50 @@ export function PostPinModal({
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
     );
-  }, [isOpen]);
+  }, []);
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+  const handlePhotoCaptured = (photo: CapturedPhoto) => {
+    revokePreviewUrl();
+    previewUrlRef.current = photo.previewUrl;
+    setCapturedPhoto(photo);
     setErrorMsg(null);
+    setStep("review");
   };
 
-  const handleAddTagFromInput = () => {
-    const parts = tagInput.split(/[\s,、]+/);
-    const next = normalizeTagList([...selectedTags, ...parts]);
-    setSelectedTags(next);
-    setTagInput("");
+  const handleRetake = () => {
+    revokePreviewUrl();
+    setCapturedPhoto(null);
+    setErrorMsg(null);
+    setStep("camera");
   };
 
-  const handleToggleSuggestTag = (rawTag: string) => {
-    const tag = normalizeHashtag(rawTag);
-    if (!tag) return;
-    if (selectedTags.includes(tag)) {
-      setSelectedTags(selectedTags.filter((t) => t !== tag));
-    } else {
-      setSelectedTags([...selectedTags, tag]);
-    }
+  const resetFormAndClose = () => {
+    revokePreviewUrl();
+    setCapturedPhoto(null);
+    setCaption("");
+    setErrorMsg(null);
+    setStep("camera");
+    onClose();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!imageFile || !imagePreview) {
-      setErrorMsg("写真を選択または撮影してください");
+    if (!capturedPhoto) {
+      setErrorMsg("写真を撮影してください");
       return;
     }
-
-    const extraParts = tagInput.trim() ? tagInput.split(/[\s,、]+/) : [];
-    const finalTags = normalizeTagList([...selectedTags, ...extraParts]);
 
     setIsSubmitting(true);
     setErrorMsg(null);
 
     try {
-      const [origBlob, thumbBlob] = await Promise.all([
-        convertToWebpBlob(imageFile),
-        generateThumbnailBlob(imageFile, 384, 0.85),
-      ]);
-      const origPreviewUrl = URL.createObjectURL(origBlob);
-      const thumbPreviewUrl = URL.createObjectURL(thumbBlob);
-
+      const { origBlob, thumbBlob } = capturedPhoto;
       const uid = crypto.randomUUID();
 
       if (!isSupabaseReady || !userId) {
-        // デモモード（ローカル即時投稿）
+        // デモモード（ローカル即時投稿：resetFormAndCloseのrevokeとは独立したURLを発行）
+        const origPreviewUrl = URL.createObjectURL(origBlob);
+        const thumbPreviewUrl = URL.createObjectURL(thumbBlob);
         const localPin: PinWithProfile = {
           id: `local-pin-${uid}`,
           user_id: userId || "demo-local-user",
@@ -155,7 +159,7 @@ export function PostPinModal({
           latitude: activeCoords.lat,
           longitude: activeCoords.lng,
           caption: caption.trim() || null,
-          tags: finalTags,
+          tags: [],
           created_at: new Date().toISOString(),
           profiles: {
             id: userId || "demo-local-user",
@@ -206,7 +210,7 @@ export function PostPinModal({
           latitude: activeCoords.lat,
           longitude: activeCoords.lng,
           caption: caption.trim() || null,
-          tags: finalTags,
+          tags: [],
         })
         .select("*, profiles(id, name, icon_url)")
         .single();
@@ -225,21 +229,19 @@ export function PostPinModal({
     }
   };
 
-  const resetFormAndClose = () => {
-    setImageFile(null);
-    setImagePreview(null);
-    setCaption("");
-    setTagInput("");
-    setSelectedTags([]);
-    setErrorMsg(null);
-    onClose();
-  };
-
-  if (!isOpen) return null;
+  if (step === "camera") {
+    return (
+      <CameraCaptureView
+        isOpen={true}
+        onCapture={handlePhotoCaptured}
+        onClose={resetFormAndClose}
+      />
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
-      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
           <div className="flex items-center gap-2">
             <span className="w-7 h-7 rounded-full bg-orange-500 text-white font-black flex items-center justify-center text-sm">
@@ -251,6 +253,7 @@ export function PostPinModal({
             type="button"
             onClick={resetFormAndClose}
             className="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-500"
+            aria-label="閉じる"
           >
             <X className="w-5 h-5" />
           </button>
@@ -267,38 +270,30 @@ export function PostPinModal({
           )}
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-              1. 気づきの写真（カメラ撮影・ライブラリ選択）
-            </label>
-            <label className="relative flex flex-col items-center justify-center w-full h-48 rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50 hover:bg-zinc-100 cursor-pointer overflow-hidden transition">
-              {imagePreview ? (
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-bold text-zinc-700">
+                1. 撮影した写真（18:5）
+              </span>
+              <button
+                type="button"
+                onClick={handleRetake}
+                disabled={isSubmitting}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold text-zinc-700 transition disabled:opacity-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>撮り直す</span>
+              </button>
+            </div>
+            <div className="relative w-full aspect-[18/5] rounded-2xl overflow-hidden bg-zinc-100 border border-zinc-200">
+              {capturedPhoto && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={imagePreview}
-                  alt="Preview"
+                  src={capturedPhoto.previewUrl}
+                  alt="撮影した気づきの写真"
                   className="w-full h-full object-cover"
                 />
-              ) : (
-                <div className="flex flex-col items-center gap-2 text-zinc-500">
-                  <div className="p-3 rounded-full bg-orange-100 text-orange-600">
-                    <Camera className="w-6 h-6" />
-                  </div>
-                  <span className="text-xs font-semibold">
-                    タップしてカメラを起動・写真を選択
-                  </span>
-                  <span className="text-[11px] text-zinc-400">
-                    3Dピン表示用の軽量サムネイルも自動生成されます
-                  </span>
-                </div>
               )}
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={handleImageSelect}
-                className="hidden"
-              />
-            </label>
+            </div>
           </div>
 
           <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-50 border border-zinc-200/80">
@@ -328,10 +323,14 @@ export function PostPinModal({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700 mb-1">
-              2. 気づきメモ
+            <label
+              htmlFor="pin-caption"
+              className="block text-xs font-bold text-zinc-700 mb-1"
+            >
+              2. 気づきメモ（任意）
             </label>
             <textarea
+              id="pin-caption"
               rows={3}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
@@ -340,87 +339,9 @@ export function PostPinModal({
             />
           </div>
 
-          <div className="space-y-2">
-            <label className="block text-xs font-bold text-zinc-700">
-              3. ハッシュタグ（班名・調査テーマなど）
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleAddTagFromInput();
-                  }
-                }}
-                placeholder="例: #A班 #ストリート観察"
-                className="flex-1 px-3.5 py-2 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-              />
-              <button
-                type="button"
-                onClick={handleAddTagFromInput}
-                className="flex items-center gap-1 px-3 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>追加</span>
-              </button>
-            </div>
-
-            {selectedTags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {selectedTags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-600 text-white"
-                  >
-                    <Hash className="w-3 h-3" />
-                    <span>{tag}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSuggestTag(tag)}
-                      className="ml-0.5 hover:text-indigo-200"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {existingTags.length > 0 && (
-              <div className="pt-1">
-                <p className="text-[11px] text-zinc-500 mb-1.5">
-                  既存のタグからタップして選択：
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {existingTags.map((tag) => {
-                    const active = selectedTags.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => handleToggleSuggestTag(tag)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition ${
-                          active
-                            ? "bg-indigo-50 border-indigo-400 text-indigo-700 font-semibold"
-                            : "bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100"
-                        }`}
-                      >
-                        <Hash className="w-3 h-3 opacity-70" />
-                        <span>{tag}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || !capturedPhoto}
             className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-orange-500 text-white font-bold text-sm shadow-lg shadow-orange-500/25 hover:bg-orange-600 disabled:opacity-50 transition"
           >
             {isSubmitting ? (
