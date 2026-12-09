@@ -12,6 +12,7 @@ interface ProfileModalProps {
   userId: string | null;
   profile: ProfileRow | null;
   isSupabaseReady: boolean;
+  redirectNext?: string;
   onProfileUpdated: (updated: ProfileRow) => void;
   onSignOut: () => void;
 }
@@ -22,6 +23,7 @@ export function ProfileModal({
   userId,
   profile,
   isSupabaseReady,
+  redirectNext,
   onProfileUpdated,
   onSignOut,
 }: ProfileModalProps) {
@@ -44,10 +46,13 @@ export function ProfileModal({
       return;
     }
     const supabase = createClient();
+    const callbackUrl = redirectNext
+      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectNext)}`
+      : `${window.location.origin}/auth/callback`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: callbackUrl,
       },
     });
     if (error) setErrorMsg(error.message);

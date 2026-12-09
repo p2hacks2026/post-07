@@ -2,11 +2,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Globe,
   Loader2,
   MapPin,
   Navigation,
   RotateCcw,
   Send,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -14,7 +16,11 @@ import {
   type CapturedPhoto,
 } from "@/components/CameraCaptureView";
 import { createClient } from "@/lib/supabase/client";
-import type { PinWithProfile, ProfileRow } from "@/types/database";
+import type {
+  GroupWithRole,
+  PinWithProfile,
+  ProfileRow,
+} from "@/types/database";
 
 interface PostPinModalProps {
   isOpen: boolean;
@@ -23,6 +29,8 @@ interface PostPinModalProps {
   profile: ProfileRow | null;
   isSupabaseReady: boolean;
   defaultCenter: { lat: number; lng: number };
+  myGroups: GroupWithRole[];
+  activeGroupId: string | null;
   onPinCreated: (newPin: PinWithProfile) => void;
 }
 
@@ -37,6 +45,8 @@ function PostPinFlow({
   profile,
   isSupabaseReady,
   defaultCenter,
+  myGroups,
+  activeGroupId,
   onPinCreated,
 }: PostPinModalProps) {
   const [step, setStep] = useState<"camera" | "review">("camera");
@@ -45,6 +55,11 @@ function PostPinFlow({
   );
   const previewUrlRef = useRef<string | null>(null);
 
+  const [targetGroupId, setTargetGroupId] = useState<string | null>(() =>
+    activeGroupId && myGroups.some((g) => g.id === activeGroupId)
+      ? activeGroupId
+      : null,
+  );
   const [caption, setCaption] = useState("");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
     null
@@ -154,6 +169,7 @@ function PostPinFlow({
         const localPin: PinWithProfile = {
           id: `local-pin-${uid}`,
           user_id: userId || "demo-local-user",
+          group_id: targetGroupId,
           image_url: origPreviewUrl,
           thumbnail_url: thumbPreviewUrl,
           latitude: activeCoords.lat,
@@ -205,6 +221,7 @@ function PostPinFlow({
         .from("pins")
         .insert({
           user_id: userId,
+          group_id: targetGroupId,
           image_url: origUrlData.publicUrl,
           thumbnail_url: thumbUrlData.publicUrl,
           latitude: activeCoords.lat,
@@ -323,11 +340,54 @@ function PostPinFlow({
           </div>
 
           <div>
+            <span className="block text-xs font-bold text-zinc-700 mb-1.5">
+              2. 投稿先（公開範囲）
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setTargetGroupId(null)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition ${
+                  targetGroupId === null
+                    ? "bg-orange-500 text-white border-orange-500 shadow-sm"
+                    : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>全体</span>
+              </button>
+              {myGroups.map((group) => {
+                const selected = targetGroupId === group.id;
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => setTargetGroupId(group.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition max-w-full ${
+                      selected
+                        ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                        : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{group.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {myGroups.length === 0 && (
+              <p className="mt-1.5 text-[11px] text-zinc-500">
+                グループを作成・参加すると、特定のグループ向けにも投稿できます。
+              </p>
+            )}
+          </div>
+
+          <div>
             <label
               htmlFor="pin-caption"
               className="block text-xs font-bold text-zinc-700 mb-1"
             >
-              2. 気づきメモ（任意）
+              3. 気づきメモ（任意）
             </label>
             <textarea
               id="pin-caption"

@@ -6,12 +6,14 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Globe,
   Hash,
   Image as ImageIcon,
   Layers,
   MapPin,
   Rotate3d,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { PinDetail3DViewer } from "@/components/PinDetail3DViewer";
@@ -20,6 +22,7 @@ import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 interface PinDetailModalProps {
   clusterNode: ClusterNodeItem | null;
   currentUserId: string | null;
+  groupNameById: Record<string, string>;
   onClose: () => void;
   onDeletePin: (pin: PinWithProfile) => Promise<void>;
   onSelectTag: (tag: string) => void;
@@ -28,6 +31,7 @@ interface PinDetailModalProps {
 export function PinDetailModal({
   clusterNode,
   currentUserId,
+  groupNameById,
   onClose,
   onDeletePin,
   onSelectTag,
@@ -131,6 +135,27 @@ export function PinDetailModal({
                 左右スワイプで切替
               </span>
             )}
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                currentPin.group_id
+                  ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                  : "bg-zinc-100 text-zinc-700 border border-zinc-200"
+              }`}
+            >
+              {currentPin.group_id ? (
+                <>
+                  <Users className="w-3 h-3" />
+                  <span className="max-w-[120px] truncate">
+                    {groupNameById[currentPin.group_id] ?? "グループ"}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Globe className="w-3 h-3" />
+                  <span>全体</span>
+                </>
+              )}
+            </span>
           </div>
           <button
             type="button"
