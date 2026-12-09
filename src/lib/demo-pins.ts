@@ -1,30 +1,5 @@
 import type { GroupWithRole, PinWithProfile } from "@/types/database";
 
-function createDemoSvgDataUrl(
-  bg1: string,
-  bg2: string,
-  title: string,
-  subtitle: string,
-  accent: string
-): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-    <defs>
-      <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="${bg1}" />
-        <stop offset="100%" stop-color="${bg2}" />
-      </linearGradient>
-    </defs>
-    <rect width="512" height="512" fill="url(#g)" />
-    <circle cx="400" cy="110" r="90" fill="${accent}" opacity="0.28" />
-    <circle cx="110" cy="390" r="120" fill="#ffffff" opacity="0.14" />
-    <rect x="44" y="44" width="424" height="424" rx="28" fill="none" stroke="#ffffff" stroke-width="6" opacity="0.55" />
-    <rect x="72" y="290" width="368" height="146" rx="20" fill="#09090b" opacity="0.68" />
-    <text x="100" y="352" fill="#ffffff" font-family="sans-serif" font-size="38" font-weight="800">${title}</text>
-    <text x="100" y="402" fill="#e4e4e7" font-family="sans-serif" font-size="24" font-weight="600">${subtitle}</text>
-  </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 function createAvatarSvgDataUrl(bg: string, label: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
     <rect width="256" height="256" rx="128" fill="${bg}" />
@@ -35,6 +10,13 @@ function createAvatarSvgDataUrl(bg: string, label: string): string {
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
+
+const DEMO_AVATARS = {
+  a: createAvatarSvgDataUrl("#ea580c", "H"),
+  b: createAvatarSvgDataUrl("#2563eb", "K"),
+  c: createAvatarSvgDataUrl("#059669", "M"),
+  d: createAvatarSvgDataUrl("#7c3aed", "S"),
+};
 
 export const DEMO_GROUPS: GroupWithRole[] = [
   {
@@ -61,75 +43,83 @@ export const DEMO_PINS: PinWithProfile[] = [
     user_id: "demo-user-a",
     group_id: null,
     is_public: true,
-    group_ids: [],
-    image_url: createDemoSvgDataUrl("#f97316", "#db2777", "路地裏の仮設ベンチ", "A班・ストリート観察", "#fde047"),
-    thumbnail_url: createDemoSvgDataUrl("#f97316", "#db2777", "路地裏の仮設ベンチ", "A班・ストリート観察", "#fde047"),
-    latitude: 35.6598,
-    longitude: 139.7006,
-    caption: "ビールケースと木の板で作られた即席ベンチ。近隣のショップ店員と歩行者が自然に滞留するスポットになっていた。",
-    tags: ["A班", "ストリートファニチャー", "滞留空間"],
-    created_at: new Date(Date.now() - 1000 * 60 * 42).toISOString(),
+    group_ids: ["demo-group-a"],
+    image_url: "/dummy-pins/pin-01.jpg",
+    thumbnail_url: "/dummy-pins/pin-01.jpg",
+    // 公立はこだて未来大学・亀田中野エリア
+    latitude: 41.8414,
+    longitude: 140.7666,
+    caption:
+      "野菜と青ネギがたっぷり乗ったコク深い一杯。寒い函館の風で冷えた体に染みわたる。",
+    tags: ["函館グルメ", "ラーメン", "こってり"],
+    created_at: new Date(Date.now() - 1000 * 60 * 95).toISOString(),
     profiles: {
       id: "demo-user-a",
       name: "Haruka (A班)",
-      icon_url: createAvatarSvgDataUrl("#ea580c", "H"),
+      icon_url: DEMO_AVATARS.a,
     },
   },
   {
     id: "demo-pin-2",
     user_id: "demo-user-b",
-    group_id: "demo-group-a",
-    is_public: false,
+    group_id: null,
+    is_public: true,
     group_ids: ["demo-group-a"],
-    image_url: createDemoSvgDataUrl("#0284c7", "#4f46e5", "手書き誘導サイン", "A班・サイン計画調査", "#38bdf8"),
-    thumbnail_url: createDemoSvgDataUrl("#0284c7", "#4f46e5", "手書き誘導サイン", "A班・サイン計画調査", "#38bdf8"),
-    latitude: 35.65985,
-    longitude: 139.70068,
-    caption: "工事仮囲いに貼られた手書きの迂回案内。公式サインより視認性が高く、矢印の角度が現地の動線と一致している。",
-    tags: ["A班", "サイン計画", "タイポグラフィ"],
-    created_at: new Date(Date.now() - 1000 * 60 * 35).toISOString(),
+    image_url: "/dummy-pins/pin-02.jpg",
+    thumbnail_url: "/dummy-pins/pin-02.jpg",
+    // 美原エリア
+    latitude: 41.8152,
+    longitude: 140.7535,
+    caption:
+      "海苔3枚とほうれん草、大判チャーシューが嬉しい濃厚豚骨醤油。太麺にスープがよく絡む。",
+    tags: ["函館グルメ", "ラーメン", "豚骨醤油"],
+    created_at: new Date(Date.now() - 1000 * 60 * 84).toISOString(),
     profiles: {
       id: "demo-user-b",
       name: "Kenji (A班)",
-      icon_url: createAvatarSvgDataUrl("#2563eb", "K"),
+      icon_url: DEMO_AVATARS.b,
     },
   },
   {
     id: "demo-pin-3",
     user_id: "demo-user-c",
-    group_id: "demo-group-b",
-    is_public: false,
+    group_id: null,
+    is_public: true,
     group_ids: ["demo-group-b"],
-    image_url: createDemoSvgDataUrl("#059669", "#0d9488", "室外機上のグリーン", "B班・都市の緑化観察", "#a7f3d0"),
-    thumbnail_url: createDemoSvgDataUrl("#059669", "#0d9488", "室外機上のグリーン", "B班・都市の緑化観察", "#a7f3d0"),
-    latitude: 35.65978,
-    longitude: 139.70058,
-    caption: "狭い路地の室外機ラック上部を活用した多肉植物の鉢植え群。限られた日照条件に合わせて段差配置されている。",
-    tags: ["B班", "都市緑化", "路地観察"],
-    created_at: new Date(Date.now() - 1000 * 60 * 27).toISOString(),
+    image_url: "/dummy-pins/pin-03.jpg",
+    thumbnail_url: "/dummy-pins/pin-03.jpg",
+    // 十字街・元町ベイエリア
+    latitude: 41.7648,
+    longitude: 140.7186,
+    caption:
+      "香り高い温かいお蕎麦とサクサクの海老・かぼちゃ天丼セット。坂道散策のランチにぴったり。",
+    tags: ["函館グルメ", "そば", "天丼"],
+    created_at: new Date(Date.now() - 1000 * 60 * 73).toISOString(),
     profiles: {
       id: "demo-user-c",
       name: "Mio (B班)",
-      icon_url: createAvatarSvgDataUrl("#059669", "M"),
+      icon_url: DEMO_AVATARS.c,
     },
   },
   {
     id: "demo-pin-4",
     user_id: "demo-user-d",
-    group_id: "demo-group-b",
-    is_public: false,
+    group_id: null,
+    is_public: true,
     group_ids: ["demo-group-b"],
-    image_url: createDemoSvgDataUrl("#7c3aed", "#c026d3", "階段下のシェア本棚", "B班・コモンズ調査", "#f5d0fe"),
-    thumbnail_url: createDemoSvgDataUrl("#7c3aed", "#c026d3", "階段下のシェア本棚", "B班・コモンズ調査", "#f5d0fe"),
-    latitude: 35.65982,
-    longitude: 139.70062,
-    caption: "雑居ビルの外階段下デッドスペースに設置された小さな無人本棚。「ご自由にどうぞ」の札と感想ノートが置かれている。",
-    tags: ["B班", "マイクロコモンズ", "滞留空間"],
-    created_at: new Date(Date.now() - 1000 * 60 * 19).toISOString(),
+    image_url: "/dummy-pins/pin-04.jpg",
+    thumbnail_url: "/dummy-pins/pin-04.jpg",
+    // 五稜郭公園前・本町エリア
+    latitude: 41.7908,
+    longitude: 140.7522,
+    caption:
+      "味噌ラーメンに半チャーハンと焼き餃子まで揃った大満足セット。香ばしい餃子が絶品。",
+    tags: ["函館グルメ", "ラーメン", "餃子", "チャーハン"],
+    created_at: new Date(Date.now() - 1000 * 60 * 62).toISOString(),
     profiles: {
       id: "demo-user-d",
       name: "Sota (B班)",
-      icon_url: createAvatarSvgDataUrl("#7c3aed", "S"),
+      icon_url: DEMO_AVATARS.d,
     },
   },
   {
@@ -138,36 +128,124 @@ export const DEMO_PINS: PinWithProfile[] = [
     group_id: null,
     is_public: true,
     group_ids: ["demo-group-a"],
-    image_url: createDemoSvgDataUrl("#e11d48", "#f59e0b", "ガードレールの反射材", "C班・夜間デザイン", "#fef08a"),
-    thumbnail_url: createDemoSvgDataUrl("#e11d48", "#f59e0b", "ガードレールの反射材", "C班・夜間デザイン", "#fef08a"),
-    latitude: 35.6612,
-    longitude: 139.6989,
-    caption: "坂道のカーブに連続配置されたカラー反射ステッカー。歩行者の目線高さと車のヘッドライト高さの2段に分かれている。",
-    tags: ["C班", "サイン計画", "安全デザイン"],
-    created_at: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
+    image_url: "/dummy-pins/pin-05.jpg",
+    thumbnail_url: "/dummy-pins/pin-05.jpg",
+    // 湯の川温泉エリア
+    latitude: 41.7815,
+    longitude: 140.7892,
+    caption:
+      "ピリ辛で旨味たっぷりの濃厚スープに厚切りチャーシューが主役。湯の川散策のあとに最高。",
+    tags: ["函館グルメ", "ラーメン", "辛味噌"],
+    created_at: new Date(Date.now() - 1000 * 60 * 51).toISOString(),
     profiles: {
       id: "demo-user-a",
       name: "Haruka (A班)",
-      icon_url: createAvatarSvgDataUrl("#ea580c", "H"),
+      icon_url: DEMO_AVATARS.a,
     },
   },
   {
     id: "demo-pin-6",
-    user_id: "demo-user-c",
-    group_id: "demo-group-a",
-    is_public: false,
+    user_id: "demo-user-b",
+    group_id: null,
+    is_public: true,
     group_ids: ["demo-group-a"],
-    image_url: createDemoSvgDataUrl("#0f766e", "#0369a1", "軒先の雨樋プランター", "B班・水循環と植物", "#67e8f9"),
-    thumbnail_url: createDemoSvgDataUrl("#0f766e", "#0369a1", "軒先の雨樋プランター", "B班・水循環と植物", "#67e8f9"),
-    latitude: 35.6581,
-    longitude: 139.7024,
-    caption: "古い商店の雨樋から直接プランターへ雨水が誘導される仕組み。水やりの手間を省く生活の知恵。",
-    tags: ["B班", "都市緑化", "サステナブル"],
+    image_url: "/dummy-pins/pin-06.jpg",
+    thumbnail_url: "/dummy-pins/pin-06.jpg",
+    // 石川町エリア（蔦屋書店周辺）
+    latitude: 41.8296,
+    longitude: 140.7503,
+    caption:
+      "香ばしい焦がしネギと背脂の甘みが広がる一杯。丼いっぱいの大きなチャーシューも食べ応え抜群。",
+    tags: ["函館グルメ", "ラーメン", "焦がしネギ"],
+    created_at: new Date(Date.now() - 1000 * 60 * 41).toISOString(),
+    profiles: {
+      id: "demo-user-b",
+      name: "Kenji (A班)",
+      icon_url: DEMO_AVATARS.b,
+    },
+  },
+  {
+    id: "demo-pin-7",
+    user_id: "demo-user-c",
+    group_id: null,
+    is_public: true,
+    group_ids: ["demo-group-b"],
+    image_url: "/dummy-pins/pin-07.jpg",
+    thumbnail_url: "/dummy-pins/pin-07.jpg",
+    // 柏木町・深堀町エリア
+    latitude: 41.7872,
+    longitude: 140.7698,
+    caption:
+      "まろやかでクリーミーな白濁スープに、なるととキクラゲの食感がアクセント。",
+    tags: ["函館グルメ", "ラーメン", "まろやか"],
+    created_at: new Date(Date.now() - 1000 * 60 * 32).toISOString(),
+    profiles: {
+      id: "demo-user-c",
+      name: "Mio (B班)",
+      icon_url: DEMO_AVATARS.c,
+    },
+  },
+  {
+    id: "demo-pin-8",
+    user_id: "demo-user-d",
+    group_id: null,
+    is_public: true,
+    group_ids: ["demo-group-b"],
+    image_url: "/dummy-pins/pin-08.jpg",
+    thumbnail_url: "/dummy-pins/pin-08.jpg",
+    // 函館駅前・大門エリア
+    latitude: 41.7726,
+    longitude: 140.7288,
+    caption:
+      "透き通る黄金スープが美しい王道の函館塩ラーメン。スープを吸ったお麩と細麺の相性が抜群。",
+    tags: ["函館グルメ", "ラーメン", "塩ラーメン"],
+    created_at: new Date(Date.now() - 1000 * 60 * 24).toISOString(),
+    profiles: {
+      id: "demo-user-d",
+      name: "Sota (B班)",
+      icon_url: DEMO_AVATARS.d,
+    },
+  },
+  {
+    id: "demo-pin-9",
+    user_id: "demo-user-a",
+    group_id: null,
+    is_public: true,
+    group_ids: ["demo-group-a"],
+    image_url: "/dummy-pins/pin-09.jpg",
+    thumbnail_url: "/dummy-pins/pin-09.jpg",
+    // 昭和エリア
+    latitude: 41.8185,
+    longitude: 140.7358,
+    caption:
+      "シャキシャキの白髪ネギと大きな海苔が映える濃厚スープ。友達と別々の味を食べ比べ。",
+    tags: ["函館グルメ", "ラーメン", "食べ比べ"],
+    created_at: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
+    profiles: {
+      id: "demo-user-a",
+      name: "Haruka (A班)",
+      icon_url: DEMO_AVATARS.a,
+    },
+  },
+  {
+    id: "demo-pin-10",
+    user_id: "demo-user-c",
+    group_id: null,
+    is_public: true,
+    group_ids: ["demo-group-b"],
+    image_url: "/dummy-pins/pin-10.jpg",
+    thumbnail_url: "/dummy-pins/pin-10.jpg",
+    // 鍛治・神山エリア
+    latitude: 41.8118,
+    longitude: 140.7745,
+    caption:
+      "豚しゃぶ・わかめ・ねぎ・なすを贅沢に盛り付けたぶっかけうどん。さっぱりしつつボリューム満点。",
+    tags: ["函館グルメ", "うどん", "ランチ"],
     created_at: new Date(Date.now() - 1000 * 60 * 6).toISOString(),
     profiles: {
       id: "demo-user-c",
       name: "Mio (B班)",
-      icon_url: createAvatarSvgDataUrl("#059669", "M"),
+      icon_url: DEMO_AVATARS.c,
     },
   },
 ];
