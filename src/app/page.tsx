@@ -1,4 +1,5 @@
 import { FieldworkApp } from "@/components/FieldworkApp";
+import { getDailyTopic } from "@/lib/daily-topics";
 
 export default async function HomePage({
   searchParams,
@@ -7,6 +8,12 @@ export default async function HomePage({
 }) {
   const params = await searchParams;
   const initialGroupId = typeof params.group === "string" ? params.group : null;
+  const initialDailyTopic = getDailyTopic();
 
-  return <FieldworkApp initialGroupId={initialGroupId} />;
+  return (
+    <FieldworkApp
+      initialGroupId={initialGroupId}
+      initialDailyTopic={initialDailyTopic}
+    />
+  );
 }

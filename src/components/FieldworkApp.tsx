@@ -10,6 +10,7 @@ import { PinDetailModal } from "@/components/PinDetailModal";
 import { PostPinModal } from "@/components/PostPinModal";
 import { ProfileModal } from "@/components/ProfileModal";
 import { DEMO_GROUPS, DEMO_PINS } from "@/lib/demo-pins";
+import { getDailyTopic } from "@/lib/daily-topics";
 import { generateLoadTestGridPins } from "@/lib/load-test-pins";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import type {
@@ -38,10 +39,17 @@ const DEFAULT_LOAD_TEST_SPACING_METERS = Number(
 
 interface FieldworkAppProps {
   initialGroupId?: string | null;
+  initialDailyTopic?: string;
 }
 
-export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
+export function FieldworkApp({
+  initialGroupId = null,
+  initialDailyTopic,
+}: FieldworkAppProps) {
   const supabaseReady = isSupabaseConfigured();
+  const [dailyTopic, setDailyTopic] = useState<string>(
+    () => initialDailyTopic ?? getDailyTopic(),
+  );
 
   const [userId, setUserId] = useState<string | null>(() =>
     supabaseReady ? null : "demo-user-a",
@@ -101,6 +109,27 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
   const [isFollowingUser, setIsFollowingUser] = useState(true);
 
   const myGroups = supabaseReady ? dbGroups : demoGroups;
+
+  useEffect(() => {
+    const refreshDailyTopic = () => {
+      const next = getDailyTopic();
+      setDailyTopic((prev) => (prev === next ? prev : next));
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        refreshDailyTopic();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const intervalId = window.setInterval(refreshDailyTopic, 60_000);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.clearInterval(intervalId);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
@@ -611,21 +640,20 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
 
       <header className="absolute top-0 inset-x-0 z-20 pointer-events-none flex flex-col gap-1.5 pt-3 pb-2 bg-gradient-to-b from-black/35 via-black/15 to-transparent">
         <div className="px-3 flex items-center justify-between gap-2 pointer-events-auto">
-          <div className="flex items-center gap-2 bg-white/95 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-md border border-zinc-200/70">
-            <span className="w-6 h-6 rounded-lg bg-orange-500 text-white font-black text-sm flex items-center justify-center">
+          <div
+            className="flex items-center gap-2 min-w-0 bg-white/95 backdrop-blur-md px-3 sm:px-3.5 py-2 rounded-2xl shadow-md border border-zinc-200/70"
+            title={`今日のお題：${dailyTopic}`}
+          >
+            <span className="w-6 h-6 shrink-0 rounded-lg bg-orange-500 text-white font-black text-sm flex items-center justify-center">
               !
             </span>
-            <div>
-              <h1 className="text-xs sm:text-sm font-extrabold text-zinc-900 leading-tight">
-                気づき共有マップ
-              </h1>
-              <p className="text-[10px] text-zinc-500 font-medium hidden sm:block">
-                3D Exclamation Fieldwork Map
-              </p>
-            </div>
+            <h1 className="text-xs sm:text-sm font-extrabold text-zinc-900 leading-snug break-words">
+              <span className="text-orange-600">今日のお題：</span>
+              <span>{dailyTopic}</span>
+            </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setShowDemoPins((prev) => !prev)}
@@ -657,7 +685,7 @@ export function FieldworkApp({ initialGroupId = null }: FieldworkAppProps) {
                   <User className="w-4 h-4 text-orange-600" />
                 )}
               </div>
-              <span className="text-xs font-bold text-zinc-800 max-w-[110px] truncate">
+              <span className="text-xs font-bold text-zinc-800 max-w-[76px] sm:max-w-[110px] truncate">
                 {profile?.name || (userId ? "設定" : "ログイン")}
               </span>
             </button>
