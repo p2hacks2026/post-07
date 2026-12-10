@@ -1,0 +1,132 @@
+{
+  "$schema": "./pins.schema.json",
+  "authors": [
+    {
+      "key": "sota",
+      "name": "Sota (A班)",
+      "avatar": "images/IMG_0049.JPG"
+    },
+    {
+      "key": "ren",
+      "name": "Ren (A班)",
+      "avatar": "images/IMG_0050.JPG"
+    },
+    {
+      "key": "taiga",
+      "name": "Taiga (B班)",
+      "avatar": "images/IMG_0051.JPG"
+    },
+    {
+      "key": "riku",
+      "name": "Riku (B班)",
+      "avatar": "images/IMG_0052.JPG"
+    },
+    {
+      "key": "kaede",
+      "name": "Kaede (B班)",
+      "avatar": "images/IMG_0053.JPG"
+    }
+  ],
+  "pins": [
+    {
+      "key": "pin-01",
+      "authorKey": "sota",
+      "image": "images/S__87941160.jpg",
+      "latitude": 41.8414,
+      "longitude": 140.7666,
+      "caption": "キャベツともやし、青ネギがたっぷり乗ったコク深い一杯。もみじおろしを溶かすと後味さっぱり。",
+      "tags": ["函館グルメ", "ラーメン", "こってり"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-02",
+      "authorKey": "sota",
+      "image": "images/S__87941163.jpg",
+      "latitude": 41.8152,
+      "longitude": 140.7535,
+      "caption": "山岡家の濃厚スープに海苔・ほうれん草・チャーシューが相性抜群。クセになる味わい。",
+      "tags": ["函館グルメ", "ラーメン", "山岡家"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-03",
+      "authorKey": "sota",
+      "image": "images/S__87941165.jpg",
+      "latitude": 41.7648,
+      "longitude": 140.7186,
+      "caption": "濃厚クリームに明太子・大葉・刻み海苔・かつお節がたっぷり乗った和風パスタ。香りまで最高。",
+      "tags": ["函館グルメ", "パスタ", "明太子"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-04",
+      "authorKey": "ren",
+      "image": "images/S__87941166.jpg",
+      "latitude": 41.7908,
+      "longitude": 140.7522,
+      "caption": "海苔3枚とほうれん草、大きな巻きチャーシューが嬉しい濃厚豚骨醤油。太麺にスープがよく絡む。",
+      "tags": ["函館グルメ", "ラーメン", "豚骨醤油"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-05",
+      "authorKey": "ren",
+      "image": "images/S__87941173.jpg",
+      "latitude": 41.7815,
+      "longitude": 140.7892,
+      "caption": "一文字のピリ辛で旨味たっぷりの濃厚スープに厚切りチャーシューが主役。煮卵とねぎも美味しい。",
+      "tags": ["函館グルメ", "ラーメン", "辛味噌"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-06",
+      "authorKey": "ren",
+      "image": "images/S__87941174.jpg",
+      "latitude": 41.8296,
+      "longitude": 140.7503,
+      "caption": "香ばしい焦がしネギと背脂の甘みが広がる一杯。丼の半分を占める大きなチャーシューも食べ応え抜群。",
+      "tags": ["函館グルメ", "ラーメン", "焦がしネギ"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-07",
+      "authorKey": "taiga",
+      "image": "images/S__87941176.jpg",
+      "latitude": 41.7872,
+      "longitude": 140.7698,
+      "caption": "らーめん大濱のまろやかでクリーミーな白濁スープ。なるととキクラゲ、やわらかいチャーシューが絶品。",
+      "tags": ["函館グルメ", "ラーメン", "まろやか"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-08",
+      "authorKey": "taiga",
+      "image": "images/S__87941177.jpg",
+      "latitude": 41.7726,
+      "longitude": 140.7288,
+      "caption": "透き通る黄金スープが美しい王道の函館塩ラーメン。スープを吸ったお麩と細麺、半熟卵の相性が抜群。",
+      "tags": ["函館グルメ", "ラーメン", "塩ラーメン"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-09",
+      "authorKey": "riku",
+      "image": "images/S__87941179.jpg",
+      "latitude": 41.8185,
+      "longitude": 140.7358,
+      "caption": "シャキシャキの白髪ネギと大きな海苔が映える濃厚スープ。友達と別々の味を食べ比べ。",
+      "tags": ["函館グルメ", "ラーメン", "食べ比べ"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-10",
+      "authorKey": "kaede",
+      "image": "images/S__87941180.jpg",
+      "latitude": 41.8118,
+      "longitude": 140.7745,
+      "caption": "豚しゃぶ・なす・わかめ・青ねぎ・天かすを贅沢に乗せた丸亀製麺のぶっかけうどん。さっぱりしつつ満腹。",
+      "tags": ["函館グルメ", "うどん", "ランチ"],
+      "isPublic": true
+    }
+  ]
+}

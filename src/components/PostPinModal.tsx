@@ -18,6 +18,11 @@ import {
   type CapturedPhoto,
 } from "@/components/CameraCaptureView";
 import { createClient } from "@/lib/supabase/client";
+import {
+  PIN_IMAGES_BUCKET,
+  removePinImagesFromStorage,
+  resolvePinImageUrls,
+} from "@/lib/pin-image-storage";
 import type {
   GroupWithRole,
   MapScope,
@@ -162,6 +167,12 @@ function PostPinFlow({
       return;
     }
 
+    const trimmedCaption = caption.trim();
+    if (trimmedCaption.length > 1000) {
+      setErrorMsg("気づきメモは1000文字以内で入力してください");
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg(null);
 
@@ -206,31 +217,31 @@ function PostPinFlow({
       const thumbPath = `${userId}/${uid}-thumb.${thumbExt}`;
 
       const [{ error: origErr }, { error: thumbErr }] = await Promise.all([
-        supabase.storage.from("pin-images").upload(origPath, origBlob, {
+        supabase.storage.from(PIN_IMAGES_BUCKET).upload(origPath, origBlob, {
           contentType: origType,
           upsert: false,
         }),
-        supabase.storage.from("pin-images").upload(thumbPath, thumbBlob, {
+        supabase.storage.from(PIN_IMAGES_BUCKET).upload(thumbPath, thumbBlob, {
           contentType: thumbType,
           upsert: false,
         }),
       ]);
 
-      if (origErr) throw origErr;
-      if (thumbErr) throw thumbErr;
-
-      const { data: origUrlData } = supabase.storage
-        .from("pin-images")
-        .getPublicUrl(origPath);
-      const { data: thumbUrlData } = supabase.storage
-        .from("pin-images")
-        .getPublicUrl(thumbPath);
+      if (origErr || thumbErr) {
+        const uploadedPaths: string[] = [];
+        if (!origErr) uploadedPaths.push(origPath);
+        if (!thumbErr) uploadedPaths.push(thumbPath);
+        if (uploadedPaths.length > 0) {
+          await removePinImagesFromStorage(supabase, uploadedPaths);
+        }
+        throw origErr ?? thumbErr;
+      }
 
       const { data: inserted, error: insertErr } = await supabase.rpc(
         "create_pin",
         {
-          p_image_url: origUrlData.publicUrl,
-          p_thumbnail_url: thumbUrlData.publicUrl,
+          p_image_url: origPath,
+          p_thumbnail_url: thumbPath,
           p_latitude: activeCoords.lat,
           p_longitude: activeCoords.lng,
           p_caption: caption.trim() || null,
@@ -240,21 +251,34 @@ function PostPinFlow({
         },
       );
 
-      if (insertErr) throw insertErr;
-      if (inserted) {
-        const createdPin: PinWithProfile = {
-          ...inserted,
-          group_ids: selectedGroupIds,
-          profiles: profile
-            ? {
-                id: profile.id,
-                name: profile.name,
-                icon_url: profile.icon_url,
-              }
-            : null,
-        };
-        onPinCreated(createdPin);
+      if (insertErr || !inserted) {
+        await removePinImagesFromStorage(supabase, [origPath, thumbPath]);
+        if (insertErr) throw insertErr;
+        throw new Error("気づきの投稿に失敗しました");
       }
+
+      const signedUrlMap = await resolvePinImageUrls(supabase, [
+        origPath,
+        thumbPath,
+      ]);
+      const createdPin: PinWithProfile = {
+        ...inserted,
+        image_path: origPath,
+        thumbnail_path: thumbPath,
+        image_url:
+          signedUrlMap.get(origPath) || URL.createObjectURL(origBlob),
+        thumbnail_url:
+          signedUrlMap.get(thumbPath) || URL.createObjectURL(thumbBlob),
+        group_ids: selectedGroupIds,
+        profiles: profile
+          ? {
+              id: profile.id,
+              name: profile.name,
+              icon_url: profile.icon_url,
+            }
+          : null,
+      };
+      onPinCreated(createdPin);
       resetFormAndClose();
     } catch (err) {
       setErrorMsg(
@@ -444,15 +468,21 @@ function PostPinFlow({
           </div>
 
           <div>
-            <label
-              htmlFor="pin-caption"
-              className="block text-xs font-bold text-zinc-700 mb-1"
-            >
-              3. 気づきメモ（任意）
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="pin-caption"
+                className="block text-xs font-bold text-zinc-700"
+              >
+                3. 気づきメモ（任意）
+              </label>
+              <span className="text-[11px] text-zinc-400">
+                {caption.length} / 1000
+              </span>
+            </div>
             <textarea
               id="pin-caption"
               rows={3}
+              maxLength={1000}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               placeholder="現地で見つけた工夫、人の動き、空間の特徴などをメモ..."

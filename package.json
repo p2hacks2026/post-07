@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seed:check": "node scripts/seed-pins.mjs check",
+    "seed:push": "node scripts/seed-pins.mjs push",
+    "seed:clean": "node scripts/seed-pins.mjs clean"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

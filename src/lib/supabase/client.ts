@@ -13,6 +13,10 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
+export function isProductionSupabaseConfigError(): boolean {
+  return process.env.NODE_ENV === "production" && !isSupabaseConfigured();
+}
+
 let browserClient: ReturnType<typeof createBrowserClient<Database>> | null =
   null;
 

@@ -1,5 +1,13 @@
 import { JoinGroupClient } from "@/components/JoinGroupClient";
 
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return "";
+  }
+}
+
 export default async function JoinGroupPage({
   params,
 }: {
@@ -7,5 +15,5 @@ export default async function JoinGroupPage({
 }) {
   const { code } = await params;
 
-  return <JoinGroupClient rawCode={decodeURIComponent(code)} />;
+  return <JoinGroupClient rawCode={safeDecodeURIComponent(code)} />;
 }

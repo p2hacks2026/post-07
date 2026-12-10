@@ -26,7 +26,7 @@ interface PinDetailModalProps {
   groupNameById: Record<string, string>;
   onClose: () => void;
   onDeletePin: (pin: PinWithProfile) => Promise<void>;
-  onSelectTag: (tag: string) => void;
+  onSelectTag?: (tag: string) => void;
 }
 
 export function PinDetailModal({
@@ -157,13 +157,18 @@ export function PinDetailModal({
         >
           {viewMode === "3d" ? (
             <PinDetail3DViewer pin={currentPin} />
-          ) : (
+          ) : currentPin.image_url ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
               src={currentPin.image_url}
               alt={currentPin.caption || "気づき画像"}
               className="w-full h-full object-contain select-none"
             />
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
+              <ImageIcon className="w-8 h-8 opacity-60" />
+              <span>写真を読み込めませんでした</span>
+            </div>
           )}
 
           {viewMode === "3d" && (
@@ -324,20 +329,30 @@ export function PinDetailModal({
 
           {currentPin.tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {currentPin.tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => {
-                    onSelectTag(tag);
-                    onClose();
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-                >
-                  <Hash className="w-3 h-3" />
-                  <span>{tag}</span>
-                </button>
-              ))}
+              {currentPin.tags.map((tag) =>
+                onSelectTag ? (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      onSelectTag(tag);
+                      onClose();
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <Hash className="w-3 h-3" />
+                    <span>{tag}</span>
+                  </button>
+                ) : (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700"
+                  >
+                    <Hash className="w-3 h-3" />
+                    <span>{tag}</span>
+                  </span>
+                ),
+              )}
             </div>
           )}
         </div>
