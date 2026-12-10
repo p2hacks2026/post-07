@@ -17,6 +17,7 @@ export class PinTextureManager {
   }
 
   public getOrLoadImage(url: string): HTMLImageElement | null {
+    if (!url) return null;
     const cached = this.imageCache.get(url);
     if (cached) return cached;
     if (!this.loadingUrls.has(url)) {
@@ -63,23 +64,25 @@ export class PinTextureManager {
     texture.colorSpace = THREE.SRGBColorSpace;
     this.textureCache.set(url, texture);
 
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      this.imageCache.set(url, img);
-      if (ctx) {
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 256, 256);
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 10;
-        ctx.strokeRect(5, 5, 246, 246);
-        texture.needsUpdate = true;
-        this.onTextureUpdate();
-      }
-    };
-    img.src = url;
+    if (url) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        this.imageCache.set(url, img);
+        if (ctx) {
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 256, 256);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 10;
+          ctx.strokeRect(5, 5, 246, 246);
+          texture.needsUpdate = true;
+          this.onTextureUpdate();
+        }
+      };
+      img.src = url;
+    }
     return texture;
   }
 
@@ -101,17 +104,19 @@ export class PinTextureManager {
     texture.colorSpace = THREE.SRGBColorSpace;
     this.textureCache.set(cacheKey, texture);
 
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      this.imageCache.set(url, img);
-      if (ctx) {
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        texture.needsUpdate = true;
-        this.onTextureUpdate();
-      }
-    };
-    img.src = url;
+    if (url) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        this.imageCache.set(url, img);
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          texture.needsUpdate = true;
+          this.onTextureUpdate();
+        }
+      };
+      img.src = url;
+    }
     return texture;
   }
 
@@ -190,7 +195,7 @@ export class PinTextureManager {
     drawStrip();
     displayPins.forEach((pin) => {
       const url = pin.thumbnail_url || pin.image_url;
-      if (!this.imageCache.has(url)) {
+      if (url && !this.imageCache.has(url)) {
         const img = new Image();
         img.crossOrigin = "anonymous";
         img.onload = () => {
