@@ -61,6 +61,8 @@ export type PinGroupRow = {
 export type PinWithProfile = PinRow & {
   profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
   group_ids: string[];
+  image_path?: string | null;
+  thumbnail_path?: string | null;
 };
 
 export type ClusterNodeItem = {

@@ -157,13 +157,18 @@ export function PinDetailModal({
         >
           {viewMode === "3d" ? (
             <PinDetail3DViewer pin={currentPin} />
-          ) : (
+          ) : currentPin.image_url ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
               src={currentPin.image_url}
               alt={currentPin.caption || "気づき画像"}
               className="w-full h-full object-contain select-none"
             />
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
+              <ImageIcon className="w-8 h-8 opacity-60" />
+              <span>写真を読み込めませんでした</span>
+            </div>
           )}
 
           {viewMode === "3d" && (
