@@ -191,7 +191,8 @@ export function FieldworkApp({
       const { data, error } = await supabase
         .from("pins")
         .select(selectClause)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(500);
 
       if (error) {
         console.error("Failed to load pins:", error);
@@ -249,7 +250,7 @@ export function FieldworkApp({
           };
         });
         setDbPins(loaded);
-        if (loaded.length === 0) {
+        if (loaded.length === 0 && IS_DEV) {
           setShowDemoPins(true);
         }
       }
@@ -411,55 +412,82 @@ export function FieldworkApp({
       syncAuthAndData();
     });
 
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, [loadMyGroups, loadPins, supabaseReady]);
+
+  // Realtime 購読（デバウンス付き・未ログイン時は pins のみ購読）
+  useEffect(() => {
+    if (!supabaseReady) return;
+
+    const supabase = createClient();
+    let timerId: number | null = null;
+    let pendingGroupSync = false;
+
+    const scheduleSync = (includeGroups: boolean) => {
+      if (includeGroups) {
+        pendingGroupSync = true;
+      }
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        const shouldSyncGroups = pendingGroupSync;
+        pendingGroupSync = false;
+        if (shouldSyncGroups && userId) {
+          void Promise.all([loadMyGroups(userId), loadPins(true)]);
+        } else {
+          void loadPins(Boolean(userId));
+        }
+      }, 500);
+    };
+
     const channel = supabase
-      .channel("public:fieldwork-sync")
+      .channel(`public:fieldwork-sync:${userId ?? "anon"}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "pins" },
         () => {
-          loadPins();
+          scheduleSync(false);
         },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "pin_groups" },
-        () => {
-          loadPins();
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "groups" },
-        async () => {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          await Promise.all([
-            loadMyGroups(user?.id ?? null),
-            loadPins(Boolean(user)),
-          ]);
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "group_members" },
-        async () => {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          await Promise.all([
-            loadMyGroups(user?.id ?? null),
-            loadPins(Boolean(user)),
-          ]);
-        },
-      )
-      .subscribe();
+      );
+
+    if (isLoggedIn) {
+      channel
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "pin_groups" },
+          () => {
+            scheduleSync(false);
+          },
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "groups" },
+          () => {
+            scheduleSync(true);
+          },
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "group_members" },
+          () => {
+            scheduleSync(true);
+          },
+        );
+    }
+
+    channel.subscribe();
 
     return () => {
-      authListener.subscription.unsubscribe();
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
       supabase.removeChannel(channel);
     };
-  }, [loadMyGroups, loadPins, supabaseReady]);
+  }, [isLoggedIn, loadMyGroups, loadPins, supabaseReady, userId]);
 
   // タブ復帰時に署名付きURLの期限を確認・更新する
   useEffect(() => {

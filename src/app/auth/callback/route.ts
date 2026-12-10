@@ -30,6 +30,12 @@ function getSafeNextPath(rawNext: string | null, origin: string): string {
     if (parsed.origin !== origin) {
       return "/";
     }
+    const isAllowedPath =
+      parsed.pathname === "/" ||
+      /^\/join\/[A-Za-z0-9_-]{24,64}$/.test(parsed.pathname);
+    if (!isAllowedPath) {
+      return "/";
+    }
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return "/";
