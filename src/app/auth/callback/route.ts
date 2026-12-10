@@ -21,10 +21,11 @@ export async function GET(request: Request) {
     if (!error && data.user) {
       const user = data.user;
       const meta = user.user_metadata ?? {};
-      const defaultName =
+      const defaultName = (
         (typeof meta.full_name === "string" && meta.full_name.trim()) ||
         (typeof meta.name === "string" && meta.name.trim()) ||
-        (user.email ? user.email.split("@")[0] : "フィールドワーカー");
+        "フィールドワーカー"
+      ).slice(0, 50);
       const defaultIconUrl =
         (typeof meta.avatar_url === "string" && meta.avatar_url) ||
         (typeof meta.picture === "string" && meta.picture) ||
