@@ -34,10 +34,9 @@ function buildContentSecurityPolicy(): string {
     "'self'",
     "data:",
     "blob:",
-    "https://*.supabase.co",
     "https://lh3.googleusercontent.com",
     "https://*.googleusercontent.com",
-    ...(httpOrigin ? [httpOrigin] : []),
+    ...(httpOrigin ? [httpOrigin] : ["https://*.supabase.co"]),
     ...(isDev ? ["http://127.0.0.1:54321", "http://localhost:54321"] : []),
   ];
 
@@ -45,10 +44,8 @@ function buildContentSecurityPolicy(): string {
     "'self'",
     "https://tiles.openfreemap.org",
     "https://*.openfreemap.org",
-    "https://*.supabase.co",
-    "wss://*.supabase.co",
-    ...(httpOrigin ? [httpOrigin] : []),
-    ...(wsOrigin ? [wsOrigin] : []),
+    ...(httpOrigin ? [httpOrigin] : ["https://*.supabase.co"]),
+    ...(wsOrigin ? [wsOrigin] : ["wss://*.supabase.co"]),
     ...(isDev
       ? [
           "http://127.0.0.1:54321",
@@ -72,6 +69,7 @@ function buildContentSecurityPolicy(): string {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    ...(!isDev ? ["upgrade-insecure-requests"] : []),
   ];
 
   return directives.join("; ");
@@ -130,6 +128,14 @@ const nextConfig: NextConfig = {
           {
             key: "Referrer-Policy",
             value: "no-referrer",
+          },
+          {
+            key: "Cache-Control",
+            value: "no-store, private",
+          },
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow, noarchive",
           },
         ],
       },

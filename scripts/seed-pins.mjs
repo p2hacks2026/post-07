@@ -845,7 +845,7 @@ async function runPush(options) {
           `投稿者 "${author.key}" のアバターアップロードに失敗しました: ${uploadAvatarErr.message}`,
         );
       }
-      iconUrl = `${supabaseUrl}/storage/v1/object/public/avatars/${avatarPath}`;
+      iconUrl = avatarPath;
     }
 
     const { error: profileErr } = await supabase.from("profiles").upsert(

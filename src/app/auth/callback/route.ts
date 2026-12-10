@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sanitizeInitialIconUrl } from "@/lib/avatar-storage";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 function resolveSiteOrigin(requestOrigin: string): string {
@@ -27,6 +28,12 @@ function getSafeNextPath(rawNext: string | null, origin: string): string {
   try {
     const parsed = new URL(rawNext, origin);
     if (parsed.origin !== origin) {
+      return "/";
+    }
+    const isAllowedPath =
+      parsed.pathname === "/" ||
+      /^\/join\/[A-Za-z0-9_-]{24,64}$/.test(parsed.pathname);
+    if (!isAllowedPath) {
       return "/";
     }
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
@@ -66,11 +73,16 @@ export async function GET(request: Request) {
         .maybeSingle();
 
       if (!existingProfile) {
-        await supabase.from("profiles").insert({
-          id: user.id,
-          name: defaultName,
-          icon_url: defaultIconUrl,
-        });
+        const { error: createProfileErr } = await supabase.rpc(
+          "update_profile",
+          {
+            p_name: defaultName,
+            p_icon_url: sanitizeInitialIconUrl(defaultIconUrl),
+          }
+        );
+        if (createProfileErr) {
+          console.error("Failed to initialize profile in auth callback:", createProfileErr);
+        }
       }
 
       return NextResponse.redirect(`${siteOrigin}${next}`);

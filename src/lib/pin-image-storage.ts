@@ -2,8 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 
 export const PIN_IMAGES_BUCKET = "pin-images";
-export const SIGNED_URL_TTL_SECONDS = 3600;
-export const SIGNED_URL_REFRESH_BUFFER_MS = 10 * 60 * 1000;
+export const SIGNED_URL_TTL_SECONDS = 900;
+export const SIGNED_URL_REFRESH_BUFFER_MS = 3 * 60 * 1000;
 
 const SIGNED_URL_BATCH_SIZE = 100;
 const STORAGE_URL_PATTERN =

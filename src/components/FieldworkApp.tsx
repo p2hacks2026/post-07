@@ -23,6 +23,13 @@ import {
   removePinImagesFromStorage,
   resolvePinImageUrls,
 } from "@/lib/pin-image-storage";
+import {
+  clearAvatarUrlCache,
+  getResolvedAvatarUrl,
+  normalizeStoredIconValue,
+  resolveAvatarUrls,
+  sanitizeInitialIconUrl,
+} from "@/lib/avatar-storage";
 import type {
   ClusterNodeItem,
   GroupRow,
@@ -184,7 +191,8 @@ export function FieldworkApp({
       const { data, error } = await supabase
         .from("pins")
         .select(selectClause)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(500);
 
       if (error) {
         console.error("Failed to load pins:", error);
@@ -197,10 +205,16 @@ export function FieldworkApp({
           pin_groups?: { group_id: string }[] | null;
         };
         const rows = data as unknown as RawPinRow[];
-        const signedUrlMap = await resolvePinImageUrls(
-          supabase,
-          rows.flatMap((row) => [row.image_url, row.thumbnail_url]),
-        );
+        const [signedUrlMap, avatarUrlMap] = await Promise.all([
+          resolvePinImageUrls(
+            supabase,
+            rows.flatMap((row) => [row.image_url, row.thumbnail_url]),
+          ),
+          resolveAvatarUrls(
+            supabase,
+            rows.map((row) => row.profiles?.icon_url),
+          ),
+        ]);
 
         if (requestId !== loadPinsRequestIdRef.current) return;
 
@@ -223,12 +237,20 @@ export function FieldworkApp({
             caption: row.caption,
             tags: row.tags,
             created_at: row.created_at,
-            profiles: row.profiles,
+            profiles: row.profiles
+              ? {
+                  ...row.profiles,
+                  icon_url: getResolvedAvatarUrl(
+                    row.profiles.icon_url,
+                    avatarUrlMap,
+                  ),
+                }
+              : null,
             group_ids: (row.pin_groups ?? []).map((pg) => pg.group_id),
           };
         });
         setDbPins(loaded);
-        if (loaded.length === 0) {
+        if (loaded.length === 0 && IS_DEV) {
           setShowDemoPins(true);
         }
       }
@@ -318,6 +340,7 @@ export function FieldworkApp({
       const nextUid = user?.id ?? null;
       if (prevUserIdRef.current !== nextUid) {
         clearPinImageUrlCache();
+        clearAvatarUrlCache();
         prevUserIdRef.current = nextUid;
       }
       if (!user) {
@@ -340,7 +363,12 @@ export function FieldworkApp({
         .maybeSingle();
 
       if (existing) {
-        setProfile(existing);
+        const avatarMap = await resolveAvatarUrls(supabase, [existing.icon_url]);
+        setProfile({
+          ...existing,
+          icon_path: normalizeStoredIconValue(existing.icon_url),
+          icon_url: getResolvedAvatarUrl(existing.icon_url, avatarMap),
+        });
       } else {
         const meta = user.user_metadata ?? {};
         const defaultName = (
@@ -353,17 +381,26 @@ export function FieldworkApp({
           (typeof meta.picture === "string" && meta.picture) ||
           null;
 
-        const { data: created } = await supabase
-          .from("profiles")
-          .upsert({
-            id: user.id,
-            name: defaultName,
-            icon_url: defaultIcon,
-          })
-          .select()
-          .single();
+        const { data: created, error: createProfileErr } = await supabase.rpc(
+          "update_profile",
+          {
+            p_name: defaultName,
+            p_icon_url: sanitizeInitialIconUrl(defaultIcon),
+          },
+        );
 
-        if (created) setProfile(created);
+        if (createProfileErr) {
+          console.error("Failed to create initial profile:", createProfileErr);
+        } else if (created) {
+          const avatarMap = await resolveAvatarUrls(supabase, [
+            created.icon_url,
+          ]);
+          setProfile({
+            ...created,
+            icon_path: normalizeStoredIconValue(created.icon_url),
+            icon_url: getResolvedAvatarUrl(created.icon_url, avatarMap),
+          });
+        }
       }
 
       await Promise.all([loadMyGroups(user.id), loadPins(true)]);
@@ -375,55 +412,82 @@ export function FieldworkApp({
       syncAuthAndData();
     });
 
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, [loadMyGroups, loadPins, supabaseReady]);
+
+  // Realtime 購読（デバウンス付き・未ログイン時は pins のみ購読）
+  useEffect(() => {
+    if (!supabaseReady) return;
+
+    const supabase = createClient();
+    let timerId: number | null = null;
+    let pendingGroupSync = false;
+
+    const scheduleSync = (includeGroups: boolean) => {
+      if (includeGroups) {
+        pendingGroupSync = true;
+      }
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        const shouldSyncGroups = pendingGroupSync;
+        pendingGroupSync = false;
+        if (shouldSyncGroups && userId) {
+          void Promise.all([loadMyGroups(userId), loadPins(true)]);
+        } else {
+          void loadPins(Boolean(userId));
+        }
+      }, 500);
+    };
+
     const channel = supabase
-      .channel("public:fieldwork-sync")
+      .channel(`public:fieldwork-sync:${userId ?? "anon"}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "pins" },
         () => {
-          loadPins();
+          scheduleSync(false);
         },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "pin_groups" },
-        () => {
-          loadPins();
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "groups" },
-        async () => {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          await Promise.all([
-            loadMyGroups(user?.id ?? null),
-            loadPins(Boolean(user)),
-          ]);
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "group_members" },
-        async () => {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          await Promise.all([
-            loadMyGroups(user?.id ?? null),
-            loadPins(Boolean(user)),
-          ]);
-        },
-      )
-      .subscribe();
+      );
+
+    if (isLoggedIn) {
+      channel
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "pin_groups" },
+          () => {
+            scheduleSync(false);
+          },
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "groups" },
+          () => {
+            scheduleSync(true);
+          },
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "group_members" },
+          () => {
+            scheduleSync(true);
+          },
+        );
+    }
+
+    channel.subscribe();
 
     return () => {
-      authListener.subscription.unsubscribe();
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
       supabase.removeChannel(channel);
     };
-  }, [loadMyGroups, loadPins, supabaseReady]);
+  }, [isLoggedIn, loadMyGroups, loadPins, supabaseReady, userId]);
 
   // タブ復帰時に署名付きURLの期限を確認・更新する
   useEffect(() => {
@@ -642,6 +706,7 @@ export function FieldworkApp({
     }
     loadPinsRequestIdRef.current += 1;
     clearPinImageUrlCache();
+    clearAvatarUrlCache();
     prevUserIdRef.current = null;
     setUserId(null);
     setProfile(null);

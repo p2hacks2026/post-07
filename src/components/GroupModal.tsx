@@ -23,6 +23,10 @@ import {
   isValidInviteToken,
   normalizeInviteTokenInput,
 } from "@/lib/group-utils";
+import {
+  getResolvedAvatarUrl,
+  resolveAvatarUrls,
+} from "@/lib/avatar-storage";
 import { createClient } from "@/lib/supabase/client";
 import type {
   GroupInviteRow,
@@ -199,15 +203,32 @@ function GroupModalBody({
             | null;
         };
         const rawMembers = (memberRes.data ?? []) as unknown as RawMember[];
+        const normalizedMembers = rawMembers.map((m) => ({
+          group_id: m.group_id,
+          user_id: m.user_id,
+          role: m.role,
+          joined_at: m.joined_at,
+          profiles: Array.isArray(m.profiles)
+            ? (m.profiles[0] ?? null)
+            : m.profiles,
+        }));
+        const avatarUrlMap = await resolveAvatarUrls(
+          supabase,
+          normalizedMembers.map((m) => m.profiles?.icon_url),
+        );
+        if (cancelled) return;
         setMembers(
-          rawMembers.map((m) => ({
-            group_id: m.group_id,
-            user_id: m.user_id,
-            role: m.role,
-            joined_at: m.joined_at,
-            profiles: Array.isArray(m.profiles)
-              ? (m.profiles[0] ?? null)
-              : m.profiles,
+          normalizedMembers.map((m) => ({
+            ...m,
+            profiles: m.profiles
+              ? {
+                  ...m.profiles,
+                  icon_url: getResolvedAvatarUrl(
+                    m.profiles.icon_url,
+                    avatarUrlMap,
+                  ),
+                }
+              : null,
           })),
         );
 
@@ -465,6 +486,7 @@ function GroupModalBody({
         if (error) throw error;
       }
       setMembers((prev) => prev.filter((m) => m.user_id !== targetUserId));
+      setInvites([]);
       setConfirmKickUserId(null);
     } catch (err) {
       setErrorMsg(
@@ -878,7 +900,7 @@ function GroupModalBody({
                             {canKick && isConfirmingKick && (
                               <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 space-y-2">
                                 <p className="text-[11px] font-semibold text-red-800">
-                                  「{memberName}」をグループから退出させますか？（このグループへの投稿共有も解除されます）
+                                  「{memberName}」をグループから退出させますか？（このグループへの投稿共有が解除され、発行中の招待リンクも自動で無効化されます）
                                 </p>
                                 <div className="flex items-center gap-2">
                                   <button

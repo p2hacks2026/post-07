@@ -2,6 +2,14 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, LogIn, LogOut, Save, User, X } from "lucide-react";
+import {
+  AVATARS_BUCKET,
+  extractAvatarPath,
+  getResolvedAvatarUrl,
+  normalizeStoredIconValue,
+  removeAvatarsFromStorage,
+  resolveAvatarUrls,
+} from "@/lib/avatar-storage";
 import { createClient } from "@/lib/supabase/client";
 import { generateAvatarBlob } from "@/lib/image-utils";
 import type { ProfileRow } from "@/types/database";
@@ -25,8 +33,13 @@ interface ProfileModalProps {
   onSignOut: () => void;
 }
 
-export function ProfileModal({
-  isOpen,
+export function ProfileModal(props: ProfileModalProps) {
+  if (!props.isOpen) return null;
+  const modalKey = `${props.userId ?? "guest"}-${props.profile?.name ?? ""}-${props.profile?.icon_path ?? props.profile?.icon_url ?? ""}`;
+  return <ProfileModalBody key={modalKey} {...props} />;
+}
+
+function ProfileModalBody({
   onClose,
   userId,
   profile,
@@ -52,8 +65,6 @@ export function ProfileModal({
       }
     };
   }, []);
-
-  if (!isOpen) return null;
 
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
@@ -130,7 +141,10 @@ export function ProfileModal({
       }
 
       const supabase = createClient();
-      let nextIconUrl = profile?.icon_url ?? null;
+      const prevIconPath =
+        profile?.icon_path ?? normalizeStoredIconValue(profile?.icon_url);
+      let nextIconValue = prevIconPath;
+      let uploadedFilePath: string | null = null;
 
       if (avatarFile) {
         const avatarBlob = await generateAvatarBlob(avatarFile);
@@ -141,25 +155,47 @@ export function ProfileModal({
         const avatarExt = avatarType === "image/webp" ? "webp" : "jpg";
         const filePath = `${userId}/avatar-${Date.now()}.${avatarExt}`;
         const { error: uploadErr } = await supabase.storage
-          .from("avatars")
+          .from(AVATARS_BUCKET)
           .upload(filePath, avatarBlob, {
             contentType: avatarType,
             upsert: true,
           });
         if (uploadErr) throw uploadErr;
-        const { data: pubUrl } = supabase.storage
-          .from("avatars")
-          .getPublicUrl(filePath);
-        nextIconUrl = pubUrl.publicUrl;
+        uploadedFilePath = filePath;
+        nextIconValue = filePath;
       }
 
-      const { data: saved, error: upsertErr } = await supabase
-        .from("profiles")
-        .upsert({ id: userId, name: trimmedName, icon_url: nextIconUrl })
-        .select()
-        .single();
-      if (upsertErr) throw upsertErr;
-      if (saved) onProfileUpdated(saved);
+      const { data: saved, error: upsertErr } = await supabase.rpc(
+        "update_profile",
+        {
+          p_name: trimmedName,
+          p_icon_url: nextIconValue,
+        }
+      );
+      if (upsertErr) {
+        if (uploadedFilePath) {
+          await removeAvatarsFromStorage(supabase, [uploadedFilePath]);
+        }
+        throw upsertErr;
+      }
+
+      if (
+        uploadedFilePath &&
+        prevIconPath &&
+        extractAvatarPath(prevIconPath) &&
+        prevIconPath !== uploadedFilePath
+      ) {
+        await removeAvatarsFromStorage(supabase, [prevIconPath]);
+      }
+
+      if (saved) {
+        const avatarMap = await resolveAvatarUrls(supabase, [saved.icon_url]);
+        onProfileUpdated({
+          ...saved,
+          icon_path: normalizeStoredIconValue(saved.icon_url),
+          icon_url: getResolvedAvatarUrl(saved.icon_url, avatarMap),
+        });
+      }
       onClose();
     } catch (err) {
       setErrorMsg(
