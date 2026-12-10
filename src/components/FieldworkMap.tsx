@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import Supercluster, { type PointFeature } from "supercluster";
 import { ThreePinLayer } from "@/components/ThreePinLayer";
+import { applyCustomMapTheme } from "@/lib/map-style";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 
 const OPENFREEMAP_POSITRON_STYLE =
@@ -291,20 +292,14 @@ export function FieldworkMap({
 
     mapRef.current = map;
 
-    const hideSymbolLayers = () => {
-      const style = map.getStyle();
-      if (!style?.layers) return;
-      for (const layer of style.layers) {
-        if (layer.type === "symbol") {
-          map.setLayoutProperty(layer.id, "visibility", "none");
-        }
-      }
+    const applyTheme = () => {
+      applyCustomMapTheme(map);
     };
 
-    map.on("style.load", hideSymbolLayers);
+    map.on("style.load", applyTheme);
 
     map.on("load", () => {
-      hideSymbolLayers();
+      applyTheme();
       const threeLayer = new ThreePinLayer();
       threeLayerRef.current = threeLayer;
       map.addLayer(threeLayer);
@@ -359,7 +354,7 @@ export function FieldworkMap({
   return (
     <div
       ref={containerRef}
-      className="w-full h-full relative select-none"
+      className="w-full h-full relative select-none bg-white"
       aria-label="気づき共有3Dフィールドワークマップ"
     />
   );
