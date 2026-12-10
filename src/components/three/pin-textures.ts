@@ -247,10 +247,13 @@ export class PinTextureManager {
         if (!ctx) return;
         ctx.fillStyle = "#18181b";
         ctx.fillRect(0, 0, 256, 128);
-        // 正面（u=0.5）と背面（u=0, 1）の両方にアイコンを描画
-        ctx.drawImage(img, 64, 0, 128, 128);
-        ctx.drawImage(img, -64, 0, 128, 128);
-        ctx.drawImage(img, 192, 0, 128, 128);
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        // 正面（u=0.5）と背面（u=0, 1）の両方に中央正方形トリミングでアイコンを描画
+        ctx.drawImage(img, sx, sy, minSide, minSide, 64, 0, 128, 128);
+        ctx.drawImage(img, sx, sy, minSide, minSide, -64, 0, 128, 128);
+        ctx.drawImage(img, sx, sy, minSide, minSide, 192, 0, 128, 128);
         texture.needsUpdate = true;
         this.onTextureUpdate();
       };
