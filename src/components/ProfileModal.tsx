@@ -110,6 +110,10 @@ export function ProfileModal({
       setErrorMsg("表示名を入力してください");
       return;
     }
+    if (trimmedName.length > 50) {
+      setErrorMsg("表示名は50文字以内で入力してください");
+      return;
+    }
     setIsSaving(true);
     setErrorMsg(null);
 
@@ -258,6 +262,7 @@ export function ProfileModal({
                 </label>
                 <input
                   type="text"
+                  maxLength={50}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="例：Haruka (A班)"

@@ -167,6 +167,12 @@ function PostPinFlow({
       return;
     }
 
+    const trimmedCaption = caption.trim();
+    if (trimmedCaption.length > 1000) {
+      setErrorMsg("気づきメモは1000文字以内で入力してください");
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg(null);
 
@@ -462,15 +468,21 @@ function PostPinFlow({
           </div>
 
           <div>
-            <label
-              htmlFor="pin-caption"
-              className="block text-xs font-bold text-zinc-700 mb-1"
-            >
-              3. 気づきメモ（任意）
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="pin-caption"
+                className="block text-xs font-bold text-zinc-700"
+              >
+                3. 気づきメモ（任意）
+              </label>
+              <span className="text-[11px] text-zinc-400">
+                {caption.length} / 1000
+              </span>
+            </div>
             <textarea
               id="pin-caption"
               rows={3}
+              maxLength={1000}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               placeholder="現地で見つけた工夫、人の動き、空間の特徴などをメモ..."
