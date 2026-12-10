@@ -171,62 +171,70 @@ export function FieldworkApp({
     };
   }, []);
 
-  const loadPins = useCallback(async () => {
-    if (!supabaseReady) return;
-    const requestId = ++loadPinsRequestIdRef.current;
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("pins")
-      .select("*, profiles(id, name, icon_url), pin_groups(group_id)")
-      .order("created_at", { ascending: false });
+  const loadPins = useCallback(
+    async (isAuthenticated?: boolean) => {
+      if (!supabaseReady) return;
+      const requestId = ++loadPinsRequestIdRef.current;
+      const includeGroupLinks =
+        isAuthenticated ?? Boolean(prevUserIdRef.current);
+      const supabase = createClient();
+      const selectClause = includeGroupLinks
+        ? "*, profiles(id, name, icon_url), pin_groups(group_id)"
+        : "*, profiles(id, name, icon_url)";
+      const { data, error } = await supabase
+        .from("pins")
+        .select(selectClause)
+        .order("created_at", { ascending: false });
 
-    if (error) {
-      console.error("Failed to load pins:", error);
-      return;
-    }
-
-    if (data) {
-      type RawPinRow = PinRow & {
-        profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
-        pin_groups: { group_id: string }[] | null;
-      };
-      const rows = data as unknown as RawPinRow[];
-      const signedUrlMap = await resolvePinImageUrls(
-        supabase,
-        rows.flatMap((row) => [row.image_url, row.thumbnail_url]),
-      );
-
-      if (requestId !== loadPinsRequestIdRef.current) return;
-
-      const loaded: PinWithProfile[] = rows.map((row) => {
-        const imagePath = extractPinImagePath(row.image_url);
-        const thumbnailPath = extractPinImagePath(row.thumbnail_url);
-        return {
-          id: row.id,
-          user_id: row.user_id,
-          group_id: row.group_id,
-          is_public: row.is_public,
-          image_path: imagePath,
-          thumbnail_path: thumbnailPath,
-          image_url: getResolvedImageUrl(row.image_url, signedUrlMap),
-          thumbnail_url: row.thumbnail_url
-            ? getResolvedImageUrl(row.thumbnail_url, signedUrlMap) || null
-            : null,
-          latitude: row.latitude,
-          longitude: row.longitude,
-          caption: row.caption,
-          tags: row.tags,
-          created_at: row.created_at,
-          profiles: row.profiles,
-          group_ids: (row.pin_groups ?? []).map((pg) => pg.group_id),
-        };
-      });
-      setDbPins(loaded);
-      if (loaded.length === 0) {
-        setShowDemoPins(true);
+      if (error) {
+        console.error("Failed to load pins:", error);
+        return;
       }
-    }
-  }, [supabaseReady]);
+
+      if (data) {
+        type RawPinRow = PinRow & {
+          profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
+          pin_groups?: { group_id: string }[] | null;
+        };
+        const rows = data as unknown as RawPinRow[];
+        const signedUrlMap = await resolvePinImageUrls(
+          supabase,
+          rows.flatMap((row) => [row.image_url, row.thumbnail_url]),
+        );
+
+        if (requestId !== loadPinsRequestIdRef.current) return;
+
+        const loaded: PinWithProfile[] = rows.map((row) => {
+          const imagePath = extractPinImagePath(row.image_url);
+          const thumbnailPath = extractPinImagePath(row.thumbnail_url);
+          return {
+            id: row.id,
+            user_id: row.user_id,
+            group_id: row.group_id,
+            is_public: row.is_public,
+            image_path: imagePath,
+            thumbnail_path: thumbnailPath,
+            image_url: getResolvedImageUrl(row.image_url, signedUrlMap),
+            thumbnail_url: row.thumbnail_url
+              ? getResolvedImageUrl(row.thumbnail_url, signedUrlMap) || null
+              : null,
+            latitude: row.latitude,
+            longitude: row.longitude,
+            caption: row.caption,
+            tags: row.tags,
+            created_at: row.created_at,
+            profiles: row.profiles,
+            group_ids: (row.pin_groups ?? []).map((pg) => pg.group_id),
+          };
+        });
+        setDbPins(loaded);
+        if (loaded.length === 0) {
+          setShowDemoPins(true);
+        }
+      }
+    },
+    [supabaseReady],
+  );
 
   const loadMyGroups = useCallback(
     async (uid: string | null) => {
@@ -320,7 +328,7 @@ export function FieldworkApp({
         setDbPins([]);
         setActiveClusterNode(null);
         setActiveScope({ type: "public" });
-        await loadPins();
+        await loadPins(false);
         return;
       }
 
@@ -358,7 +366,7 @@ export function FieldworkApp({
         if (created) setProfile(created);
       }
 
-      await Promise.all([loadMyGroups(user.id), loadPins()]);
+      await Promise.all([loadMyGroups(user.id), loadPins(true)]);
     };
 
     syncAuthAndData();
@@ -390,7 +398,10 @@ export function FieldworkApp({
           const {
             data: { user },
           } = await supabase.auth.getUser();
-          await Promise.all([loadMyGroups(user?.id ?? null), loadPins()]);
+          await Promise.all([
+            loadMyGroups(user?.id ?? null),
+            loadPins(Boolean(user)),
+          ]);
         },
       )
       .on(
@@ -400,7 +411,10 @@ export function FieldworkApp({
           const {
             data: { user },
           } = await supabase.auth.getUser();
-          await Promise.all([loadMyGroups(user?.id ?? null), loadPins()]);
+          await Promise.all([
+            loadMyGroups(user?.id ?? null),
+            loadPins(Boolean(user)),
+          ]);
         },
       )
       .subscribe();
@@ -582,7 +596,7 @@ export function FieldworkApp({
       setDbGroups((prev) =>
         prev.some((g) => g.id === group.id) ? prev : [...prev, group],
       );
-      loadPins();
+      loadPins(true);
     } else {
       setDemoGroups((prev) =>
         prev.some((g) => g.id === group.id) ? prev : [...prev, group],
