@@ -19,7 +19,11 @@ import {
   isValidInviteToken,
   normalizeInviteTokenInput,
 } from "@/lib/group-utils";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  createClient,
+  isProductionSupabaseConfigError,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
 import type { GroupInvitePreview } from "@/types/database";
 
 interface JoinGroupClientProps {
@@ -39,19 +43,24 @@ type JoinStatus =
 export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
   const router = useRouter();
   const supabaseReady = isSupabaseConfigured();
+  const isProdConfigError = isProductionSupabaseConfigError();
   const token = normalizeInviteTokenInput(rawCode);
   const validToken = isValidInviteToken(token);
 
   const [status, setStatus] = useState<JoinStatus>(
-    validToken ? "loading" : "invalid",
+    isProdConfigError ? "error" : validToken ? "loading" : "invalid",
   );
   const [preview, setPreview] = useState<GroupInvitePreview | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(
+    isProdConfigError
+      ? "本番環境に必要な認証・データベース設定が構成されていません。"
+      : null,
+  );
   const [isAuthRedirecting, setIsAuthRedirecting] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    if (!validToken) return;
+    if (!validToken || isProdConfigError) return;
 
     let cancelled = false;
 
@@ -119,10 +128,10 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
     return () => {
       cancelled = true;
     };
-  }, [retryCount, supabaseReady, token, validToken]);
+  }, [isProdConfigError, retryCount, supabaseReady, token, validToken]);
 
   const handleConfirmJoin = async () => {
-    if (!validToken) return;
+    if (!validToken || isProdConfigError) return;
     setErrorMsg(null);
     setStatus("joining");
 
