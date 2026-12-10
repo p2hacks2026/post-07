@@ -285,6 +285,10 @@ export type Database = {
         Args: { p_name: string };
         Returns: GroupRow;
       };
+      rename_group: {
+        Args: { p_group_id: string; p_name: string };
+        Returns: GroupRow;
+      };
       create_group_invite: {
         Args: {
           p_group_id: string;
