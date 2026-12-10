@@ -1,0 +1,123 @@
+{
+  "$schema": "./pins.schema.json",
+  "authors": [
+    {
+      "key": "haruka",
+      "name": "Haruka (A班)"
+    },
+    {
+      "key": "kenji",
+      "name": "Kenji (A班)"
+    },
+    {
+      "key": "mio",
+      "name": "Mio (B班)"
+    },
+    {
+      "key": "sota",
+      "name": "Sota (B班)"
+    }
+  ],
+  "pins": [
+    {
+      "key": "pin-01",
+      "authorKey": "haruka",
+      "image": "public/dummy-pins/pin-01.jpg",
+      "latitude": 41.8414,
+      "longitude": 140.7666,
+      "caption": "野菜と青ネギがたっぷり乗ったコク深い一杯。寒い函館の風で冷えた体に染みわたる。",
+      "tags": ["函館グルメ", "ラーメン", "こってり"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-02",
+      "authorKey": "kenji",
+      "image": "public/dummy-pins/pin-02.jpg",
+      "latitude": 41.8152,
+      "longitude": 140.7535,
+      "caption": "海苔3枚とほうれん草、大判チャーシューが嬉しい濃厚豚骨醤油。太麺にスープがよく絡む。",
+      "tags": ["函館グルメ", "ラーメン", "豚骨醤油"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-03",
+      "authorKey": "mio",
+      "image": "public/dummy-pins/pin-03.jpg",
+      "latitude": 41.7648,
+      "longitude": 140.7186,
+      "caption": "香り高い温かいお蕎麦とサクサクの海老・かぼちゃ天丼セット。坂道散策のランチにぴったり。",
+      "tags": ["函館グルメ", "そば", "天丼"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-04",
+      "authorKey": "sota",
+      "image": "public/dummy-pins/pin-04.jpg",
+      "latitude": 41.7908,
+      "longitude": 140.7522,
+      "caption": "味噌ラーメンに半チャーハンと焼き餃子まで揃った大満足セット。香ばしい餃子が絶品。",
+      "tags": ["函館グルメ", "ラーメン", "餃子", "チャーハン"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-05",
+      "authorKey": "haruka",
+      "image": "public/dummy-pins/pin-05.jpg",
+      "latitude": 41.7815,
+      "longitude": 140.7892,
+      "caption": "ピリ辛で旨味たっぷりの濃厚スープに厚切りチャーシューが主役。湯の川散策のあとに最高。",
+      "tags": ["函館グルメ", "ラーメン", "辛味噌"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-06",
+      "authorKey": "kenji",
+      "image": "public/dummy-pins/pin-06.jpg",
+      "latitude": 41.8296,
+      "longitude": 140.7503,
+      "caption": "香ばしい焦がしネギと背脂の甘みが広がる一杯。丼いっぱいの大きなチャーシューも食べ応え抜群。",
+      "tags": ["函館グルメ", "ラーメン", "焦がしネギ"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-07",
+      "authorKey": "mio",
+      "image": "public/dummy-pins/pin-07.jpg",
+      "latitude": 41.7872,
+      "longitude": 140.7698,
+      "caption": "まろやかでクリーミーな白濁スープに、なるととキクラゲの食感がアクセント。",
+      "tags": ["函館グルメ", "ラーメン", "まろやか"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-08",
+      "authorKey": "sota",
+      "image": "public/dummy-pins/pin-08.jpg",
+      "latitude": 41.7726,
+      "longitude": 140.7288,
+      "caption": "透き通る黄金スープが美しい王道の函館塩ラーメン。スープを吸ったお麩と細麺の相性が抜群。",
+      "tags": ["函館グルメ", "ラーメン", "塩ラーメン"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-09",
+      "authorKey": "haruka",
+      "image": "public/dummy-pins/pin-09.jpg",
+      "latitude": 41.8185,
+      "longitude": 140.7358,
+      "caption": "シャキシャキの白髪ネギと大きな海苔が映える濃厚スープ。友達と別々の味を食べ比べ。",
+      "tags": ["函館グルメ", "ラーメン", "食べ比べ"],
+      "isPublic": true
+    },
+    {
+      "key": "pin-10",
+      "authorKey": "mio",
+      "image": "public/dummy-pins/pin-10.jpg",
+      "latitude": 41.8118,
+      "longitude": 140.7745,
+      "caption": "豚しゃぶ・わかめ・ねぎ・なすを贅沢に盛り付けたぶっかけうどん。さっぱりしつつボリューム満点。",
+      "tags": ["函館グルメ", "うどん", "ランチ"],
+      "isPublic": true
+    }
+  ]
+}
