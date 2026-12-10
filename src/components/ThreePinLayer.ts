@@ -118,11 +118,35 @@ export class ThreePinLayer implements CustomLayerInterface {
     this.map.triggerRepaint();
   }
 
+  private disposeGroupResources(group: THREE.Object3D): void {
+    const disposedGeometries = new Set<THREE.BufferGeometry>();
+    const disposedMaterials = new Set<THREE.Material>();
+
+    group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (!disposedGeometries.has(obj.geometry)) {
+          disposedGeometries.add(obj.geometry);
+          obj.geometry.dispose();
+        }
+        const materials = Array.isArray(obj.material)
+          ? obj.material
+          : [obj.material];
+        for (const m of materials) {
+          if (!disposedMaterials.has(m)) {
+            disposedMaterials.add(m);
+            m.dispose();
+          }
+        }
+      }
+    });
+  }
+
   private clearSceneNodes(): void {
     for (const entry of this.pinStates.values()) {
       if (entry.state.slideshow) {
         disposePinSlideshow(entry.state.slideshow);
       }
+      this.disposeGroupResources(entry.state.group);
       this.scene.remove(entry.state.group);
     }
     this.pinStates.clear();
@@ -149,6 +173,7 @@ export class ThreePinLayer implements CustomLayerInterface {
         if (entry.state.slideshow) {
           disposePinSlideshow(entry.state.slideshow);
         }
+        this.disposeGroupResources(entry.state.group);
         this.scene.remove(entry.state.group);
         this.pinStates.delete(id);
         changed = true;

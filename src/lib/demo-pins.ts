@@ -6,7 +6,7 @@ import type {
 
 function createAvatarSvgDataUrl(bg: string, label: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-    <rect width="256" height="256" rx="128" fill="${bg}" />
+    <rect width="256" height="256" fill="${bg}" />
     <circle cx="128" cy="96" r="42" fill="#ffffff" opacity="0.92" />
     <path d="M56 220 C56 168 200 168 200 220" fill="#ffffff" opacity="0.92" />
     <circle cx="196" cy="60" r="36" fill="#18181b" />

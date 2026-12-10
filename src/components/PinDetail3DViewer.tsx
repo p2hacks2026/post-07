@@ -30,13 +30,23 @@ function createPanelGeometry(
 }
 
 function disposeObjectTree(root: THREE.Object3D): void {
+  const disposedGeometries = new Set<THREE.BufferGeometry>();
+  const disposedMaterials = new Set<THREE.Material>();
+
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
-      obj.geometry.dispose();
-      if (Array.isArray(obj.material)) {
-        obj.material.forEach((m) => m.dispose());
-      } else {
-        obj.material.dispose();
+      if (!disposedGeometries.has(obj.geometry)) {
+        disposedGeometries.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      const materials = Array.isArray(obj.material)
+        ? obj.material
+        : [obj.material];
+      for (const m of materials) {
+        if (!disposedMaterials.has(m)) {
+          disposedMaterials.add(m);
+          m.dispose();
+        }
       }
     }
   });
@@ -111,22 +121,15 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
       pin.profiles?.icon_url ?? null,
       pin.profiles?.name ?? "U"
     );
-    const sphereGeo = new THREE.SphereGeometry(sphereRadius, 28, 28);
+    const sphereGeo = new THREE.SphereGeometry(sphereRadius, 48, 48);
     sphereGeo.rotateY(-Math.PI / 2);
     const sphereMesh = new THREE.Mesh(
       sphereGeo,
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshBasicMaterial({
         map: avatarTex,
-        roughness: 0.28,
-        metalness: 0.05,
       })
     );
-    const rimMesh = new THREE.Mesh(
-      new THREE.RingGeometry(sphereRadius * 0.98, sphereRadius * 1.11, 28),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-    );
-    rimMesh.position.z = -0.02;
-    avatarGroup.add(rimMesh, sphereMesh);
+    avatarGroup.add(sphereMesh);
 
     // 上部直方体（展開図から折りたたまれる3Dボックス）
     const boxBodyGroup = new THREE.Group();
@@ -332,6 +335,7 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
       disposeObjectTree(pivotGroup);
       textureManager.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       container.innerHTML = "";
     };
   }, [pin]);
