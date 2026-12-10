@@ -486,6 +486,7 @@ function GroupModalBody({
         if (error) throw error;
       }
       setMembers((prev) => prev.filter((m) => m.user_id !== targetUserId));
+      setInvites([]);
       setConfirmKickUserId(null);
     } catch (err) {
       setErrorMsg(
@@ -899,7 +900,7 @@ function GroupModalBody({
                             {canKick && isConfirmingKick && (
                               <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 space-y-2">
                                 <p className="text-[11px] font-semibold text-red-800">
-                                  「{memberName}」をグループから退出させますか？（このグループへの投稿共有も解除されます）
+                                  「{memberName}」をグループから退出させますか？（このグループへの投稿共有が解除され、発行中の招待リンクも自動で無効化されます）
                                 </p>
                                 <div className="flex items-center gap-2">
                                   <button
