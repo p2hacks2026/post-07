@@ -235,7 +235,7 @@ export function FieldworkApp({
       const supabase = createClient();
       const { data, error } = await supabase
         .from("group_members")
-        .select("role, groups(id, code, name, created_by, created_at)")
+        .select("role, groups(id, name, created_by, created_at)")
         .eq("user_id", uid)
         .order("joined_at", { ascending: true });
 

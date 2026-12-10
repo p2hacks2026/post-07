@@ -1,34 +1,45 @@
-export function formatGroupCode(code: string): string {
-  const digits = code.replace(/\D/g, "");
-  if (digits.length !== 12) return code;
-  return `${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8, 12)}`;
-}
+const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{24,64}$/;
 
-export function normalizeGroupCodeInput(input: string): string {
+export function normalizeInviteTokenInput(input: string): string {
   const trimmed = input.trim();
   const joinMatch = trimmed.match(/\/join\/([^/?#]+)/i);
-  const target = joinMatch ? decodeURIComponent(joinMatch[1]) : trimmed;
-  return target.replace(/\D/g, "");
+  if (joinMatch) {
+    try {
+      return decodeURIComponent(joinMatch[1]).trim();
+    } catch {
+      return "";
+    }
+  }
+  return trimmed;
 }
 
-export function isValidGroupCode(code: string): boolean {
-  return /^[0-9]{12}$/.test(code);
+export function isValidInviteToken(token: string): boolean {
+  return INVITE_TOKEN_PATTERN.test(token);
 }
 
-export function buildGroupInviteUrl(code: string, origin?: string): string {
-  const normalized = code.replace(/\D/g, "");
+export function buildGroupInviteUrl(token: string, origin?: string): string {
   const resolvedOrigin =
     origin ?? (typeof window !== "undefined" ? window.location.origin : "");
-  return `${resolvedOrigin}/join/${normalized}`;
+  return `${resolvedOrigin}/join/${encodeURIComponent(token.trim())}`;
 }
 
-export function generateDemoGroupCode(): string {
-  const bytes = new Uint8Array(12);
+export function generateDemoInviteToken(): string {
+  const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
-  let result = "";
-  for (let i = 0; i < 12; i++) {
-    const digit = i === 0 ? (bytes[i] % 9) + 1 : bytes[i] % 10;
-    result += String(digit);
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
   }
-  return result;
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export function formatInviteExpiry(expiresAt: string): string {
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.getTime())) return "期限不明";
+  return date.toLocaleString("ja-JP", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
