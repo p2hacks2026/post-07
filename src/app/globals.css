@@ -27,3 +27,37 @@ body {
   scrollbar-width: none;
 }
 
+.maplibregl-ctrl-bottom-right {
+  right: 0;
+  bottom: 0;
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  margin: 0 4px 1px 0;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 16px;
+  background-color: rgba(255, 255, 255, 0.72);
+  border-radius: 4px;
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
+  margin: 0 6px 1px 0;
+  min-height: 16px;
+  padding: 1px 18px 1px 0;
+  border-radius: 9px;
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  padding: 1px 22px 1px 6px;
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background-size: 15px 15px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+

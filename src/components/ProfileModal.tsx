@@ -1,10 +1,35 @@
 "use client";
 
-import React, { useState } from "react";
-import { Camera, LogIn, LogOut, Save, User, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Camera,
+  Loader2,
+  LogIn,
+  LogOut,
+  Save,
+  Trash2,
+  User,
+  X,
+} from "lucide-react";
+import {
+  AVATARS_BUCKET,
+  extractAvatarPath,
+  getResolvedAvatarUrl,
+  normalizeStoredIconValue,
+  removeAvatarsFromStorage,
+  resolveAvatarUrls,
+} from "@/lib/avatar-storage";
 import { createClient } from "@/lib/supabase/client";
 import { generateAvatarBlob } from "@/lib/image-utils";
 import type { ProfileRow } from "@/types/database";
+
+const ALLOWED_AVATAR_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+const MAX_AVATAR_INPUT_BYTES = 10 * 1024 * 1024;
+const MAX_AVATAR_UPLOAD_BYTES = 2 * 1024 * 1024;
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -14,11 +39,17 @@ interface ProfileModalProps {
   isSupabaseReady: boolean;
   redirectNext?: string;
   onProfileUpdated: (updated: ProfileRow) => void;
-  onSignOut: () => void;
+  onSignOut: () => Promise<void> | void;
+  onAccountDeleted: () => Promise<void> | void;
 }
 
-export function ProfileModal({
-  isOpen,
+export function ProfileModal(props: ProfileModalProps) {
+  if (!props.isOpen) return null;
+  const modalKey = `${props.userId ?? "guest"}-${props.profile?.name ?? ""}-${props.profile?.icon_path ?? props.profile?.icon_url ?? ""}`;
+  return <ProfileModalBody key={modalKey} {...props} />;
+}
+
+function ProfileModalBody({
   onClose,
   userId,
   profile,
@@ -26,6 +57,7 @@ export function ProfileModal({
   redirectNext,
   onProfileUpdated,
   onSignOut,
+  onAccountDeleted,
 }: ProfileModalProps) {
   const [name, setName] = useState(profile?.name ?? "");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -33,9 +65,21 @@ export function ProfileModal({
     profile?.icon_url ?? null
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const previewObjectUrlRef = useRef<string | null>(null);
+  const isBusy = isSaving || isSigningOut || isDeletingAccount;
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    return () => {
+      if (previewObjectUrlRef.current) {
+        URL.revokeObjectURL(previewObjectUrlRef.current);
+        previewObjectUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
@@ -61,8 +105,28 @@ export function ProfileModal({
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+      setErrorMsg("アイコン画像は JPEG / PNG / WebP 形式のみ選択できます");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_INPUT_BYTES) {
+      setErrorMsg("選択できる画像サイズは 10MB 以下です");
+      e.target.value = "";
+      return;
+    }
+
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+    }
+    const nextUrl = URL.createObjectURL(file);
+    previewObjectUrlRef.current = nextUrl;
+
+    setErrorMsg(null);
     setAvatarFile(file);
-    setAvatarPreview(URL.createObjectURL(file));
+    setAvatarPreview(nextUrl);
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -70,6 +134,10 @@ export function ProfileModal({
     const trimmedName = name.trim();
     if (!trimmedName) {
       setErrorMsg("表示名を入力してください");
+      return;
+    }
+    if (trimmedName.length > 50) {
+      setErrorMsg("表示名は50文字以内で入力してください");
       return;
     }
     setIsSaving(true);
@@ -88,33 +156,61 @@ export function ProfileModal({
       }
 
       const supabase = createClient();
-      let nextIconUrl = profile?.icon_url ?? null;
+      const prevIconPath =
+        profile?.icon_path ?? normalizeStoredIconValue(profile?.icon_url);
+      let nextIconValue = prevIconPath;
+      let uploadedFilePath: string | null = null;
 
       if (avatarFile) {
         const avatarBlob = await generateAvatarBlob(avatarFile);
+        if (avatarBlob.size > MAX_AVATAR_UPLOAD_BYTES) {
+          throw new Error("アイコン画像は変換後 2MB 以下にしてください");
+        }
         const avatarType = avatarBlob.type || "image/webp";
         const avatarExt = avatarType === "image/webp" ? "webp" : "jpg";
         const filePath = `${userId}/avatar-${Date.now()}.${avatarExt}`;
         const { error: uploadErr } = await supabase.storage
-          .from("avatars")
+          .from(AVATARS_BUCKET)
           .upload(filePath, avatarBlob, {
             contentType: avatarType,
             upsert: true,
           });
         if (uploadErr) throw uploadErr;
-        const { data: pubUrl } = supabase.storage
-          .from("avatars")
-          .getPublicUrl(filePath);
-        nextIconUrl = pubUrl.publicUrl;
+        uploadedFilePath = filePath;
+        nextIconValue = filePath;
       }
 
-      const { data: saved, error: upsertErr } = await supabase
-        .from("profiles")
-        .upsert({ id: userId, name: trimmedName, icon_url: nextIconUrl })
-        .select()
-        .single();
-      if (upsertErr) throw upsertErr;
-      if (saved) onProfileUpdated(saved);
+      const { data: saved, error: upsertErr } = await supabase.rpc(
+        "update_profile",
+        {
+          p_name: trimmedName,
+          p_icon_url: nextIconValue,
+        }
+      );
+      if (upsertErr) {
+        if (uploadedFilePath) {
+          await removeAvatarsFromStorage(supabase, [uploadedFilePath]);
+        }
+        throw upsertErr;
+      }
+
+      if (
+        uploadedFilePath &&
+        prevIconPath &&
+        extractAvatarPath(prevIconPath) &&
+        prevIconPath !== uploadedFilePath
+      ) {
+        await removeAvatarsFromStorage(supabase, [prevIconPath]);
+      }
+
+      if (saved) {
+        const avatarMap = await resolveAvatarUrls(supabase, [saved.icon_url]);
+        onProfileUpdated({
+          ...saved,
+          icon_path: normalizeStoredIconValue(saved.icon_url),
+          icon_url: getResolvedAvatarUrl(saved.icon_url, avatarMap),
+        });
+      }
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -122,6 +218,41 @@ export function ProfileModal({
       );
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSignOutClick = async () => {
+    setErrorMsg(null);
+    setIsSigningOut(true);
+    try {
+      await onSignOut();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "ログアウトに失敗しました"
+      );
+      setIsSigningOut(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setErrorMsg(null);
+    setIsDeletingAccount(true);
+    try {
+      const response = await fetch("/api/account", {
+        method: "DELETE",
+      });
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(body.error || "アカウントの削除に失敗しました");
+      }
+      await onAccountDeleted();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "アカウントの削除に失敗しました"
+      );
+      setIsDeletingAccount(false);
     }
   };
 
@@ -136,7 +267,8 @@ export function ProfileModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-500"
+            disabled={isBusy}
+            className="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-500 disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -201,7 +333,7 @@ export function ProfileModal({
                   </span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     onChange={handleAvatarChange}
                     className="hidden"
                   />
@@ -217,6 +349,7 @@ export function ProfileModal({
                 </label>
                 <input
                   type="text"
+                  maxLength={50}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="例：Haruka (A班)"
@@ -228,7 +361,7 @@ export function ProfileModal({
               <div className="flex items-center gap-2 pt-2">
                 <button
                   type="submit"
-                  disabled={isSaving}
+                  disabled={isBusy}
                   className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-orange-500 text-white font-semibold text-sm shadow hover:bg-orange-600 disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" />
@@ -237,14 +370,66 @@ export function ProfileModal({
                 {userId && isSupabaseReady && (
                   <button
                     type="button"
-                    onClick={onSignOut}
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl border border-zinc-200 text-zinc-600 hover:bg-zinc-100 text-xs font-semibold"
+                    onClick={handleSignOutClick}
+                    disabled={isBusy}
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl border border-zinc-200 text-zinc-600 hover:bg-zinc-100 text-xs font-semibold disabled:opacity-50"
                   >
-                    <LogOut className="w-4 h-4" />
-                    <span>ログアウト</span>
+                    {isSigningOut ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <LogOut className="w-4 h-4" />
+                    )}
+                    <span>{isSigningOut ? "処理中..." : "ログアウト"}</span>
                   </button>
                 )}
               </div>
+
+              {userId && isSupabaseReady && (
+                <div className="pt-3 border-t border-zinc-100">
+                  {isConfirmingDelete ? (
+                    <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 space-y-2.5">
+                      <p className="text-xs font-semibold text-red-800 leading-relaxed">
+                        アカウントを削除すると、投稿したすべての気づきピン・写真、作成したグループ、プロフィール情報が完全に削除され、元に戻せません。本当に削除しますか？
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={handleDeleteAccount}
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {isDeletingAccount ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>削除中...</span>
+                            </>
+                          ) : (
+                            <span>完全に削除する</span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setIsConfirmingDelete(false)}
+                          className="px-3.5 py-2 rounded-xl bg-white border border-zinc-200 text-xs font-semibold text-zinc-700 disabled:opacity-50"
+                        >
+                          キャンセル
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setIsConfirmingDelete(true)}
+                      className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-2xl bg-red-50 text-red-600 hover:bg-red-100 text-xs font-bold transition disabled:opacity-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>アカウントを削除</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </form>
           )}
         </div>

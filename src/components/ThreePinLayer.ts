@@ -129,6 +129,14 @@ export class ThreePinLayer implements CustomLayerInterface {
     this.interactiveMeshes = [];
   }
 
+  public clearCaches(): void {
+    this.clearSceneNodes();
+    this.textures.clear();
+    if (!this.map) return;
+    this.syncClusterNodes();
+    this.map.triggerRepaint();
+  }
+
   private syncClusterNodes(): void {
     if (!this.map) return;
 

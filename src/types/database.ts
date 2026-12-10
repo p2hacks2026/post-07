@@ -2,12 +2,12 @@ export type ProfileRow = {
   id: string;
   name: string;
   icon_url: string | null;
+  icon_path?: string | null;
   created_at: string;
 };
 
 export type GroupRow = {
   id: string;
-  code: string;
   name: string;
   created_by: string;
   created_at: string;
@@ -22,15 +22,30 @@ export type GroupMemberRow = {
   joined_at: string;
 };
 
+export type GroupMemberWithProfile = GroupMemberRow & {
+  profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
+};
+
 export type GroupWithRole = GroupRow & {
   role: GroupMemberRole;
 };
 
-export type GroupPreview = {
+export type GroupInviteRow = {
   id: string;
-  code: string;
-  name: string;
-  member_count: number;
+  group_id: string;
+  token: string;
+  created_by: string;
+  expires_at: string;
+  max_uses: number | null;
+  use_count: number;
+  revoked_at: string | null;
+  created_at: string;
+};
+
+export type GroupInvitePreview = {
+  group_name: string;
+  expires_at: string;
+  remaining_uses: number | null;
 };
 
 export type MapScope =
@@ -61,6 +76,8 @@ export type PinGroupRow = {
 export type PinWithProfile = PinRow & {
   profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
   group_ids: string[];
+  image_path?: string | null;
+  thumbnail_path?: string | null;
 };
 
 export type ClusterNodeItem = {
@@ -94,14 +111,12 @@ export type Database = {
         Row: GroupRow;
         Insert: {
           id?: string;
-          code: string;
           name: string;
           created_by: string;
           created_at?: string;
         };
         Update: {
           id?: string;
-          code?: string;
           name?: string;
           created_by?: string;
           created_at?: string;
@@ -109,6 +124,47 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "groups_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      group_invites: {
+        Row: GroupInviteRow;
+        Insert: {
+          id?: string;
+          group_id: string;
+          token: string;
+          created_by: string;
+          expires_at: string;
+          max_uses?: number | null;
+          use_count?: number;
+          revoked_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          group_id?: string;
+          token?: string;
+          created_by?: string;
+          expires_at?: string;
+          max_uses?: number | null;
+          use_count?: number;
+          revoked_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "group_invites_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "groups";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "group_invites_created_by_fkey";
             columns: ["created_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
@@ -226,17 +282,45 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      update_profile: {
+        Args: {
+          p_name: string;
+          p_icon_url?: string | null;
+        };
+        Returns: ProfileRow;
+      };
       create_group: {
         Args: { p_name: string };
         Returns: GroupRow;
       };
-      join_group_by_code: {
-        Args: { p_code: string };
+      rename_group: {
+        Args: { p_group_id: string; p_name: string };
         Returns: GroupRow;
       };
-      get_group_preview_by_code: {
-        Args: { p_code: string };
-        Returns: GroupPreview[];
+      create_group_invite: {
+        Args: {
+          p_group_id: string;
+        };
+        Returns: GroupInviteRow;
+      };
+      revoke_group_invite: {
+        Args: { p_invite_id: string };
+        Returns: undefined;
+      };
+      get_group_invite_preview: {
+        Args: { p_token: string };
+        Returns: GroupInvitePreview[];
+      };
+      join_group_by_invite: {
+        Args: { p_token: string };
+        Returns: GroupRow;
+      };
+      remove_group_member: {
+        Args: {
+          p_group_id: string;
+          p_target_user_id: string;
+        };
+        Returns: undefined;
       };
       create_pin: {
         Args: {

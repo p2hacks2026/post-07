@@ -28,6 +28,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Seed data validation
+        run: npm run seed:check
+
       - name: TypeScript type check
         run: npx tsc --noEmit
 
