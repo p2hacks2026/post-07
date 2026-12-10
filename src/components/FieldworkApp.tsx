@@ -308,9 +308,12 @@ export function FieldworkApp({
         prevUserIdRef.current = nextUid;
       }
       if (!user) {
+        loadPinsRequestIdRef.current += 1;
         setUserId(null);
         setProfile(null);
         setDbGroups([]);
+        setDbPins([]);
+        setActiveClusterNode(null);
         setActiveScope({ type: "public" });
         await loadPins();
         return;
@@ -618,12 +621,17 @@ export function FieldworkApp({
       const supabase = createClient();
       await supabase.auth.signOut();
     }
+    loadPinsRequestIdRef.current += 1;
     clearPinImageUrlCache();
     prevUserIdRef.current = null;
     setUserId(null);
     setProfile(null);
     setDbGroups([]);
+    setDbPins([]);
+    setActiveClusterNode(null);
     setActiveScope({ type: "public" });
+    setIsPostModalOpen(false);
+    setGroupModal({ isOpen: false, mode: "create", targetGroup: null });
     setIsProfileModalOpen(false);
   };
 
