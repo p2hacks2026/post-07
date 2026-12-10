@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Compass, Eye, LocateFixed, User } from "lucide-react";
+import { Camera, LocateFixed, User, UserRound } from "lucide-react";
 import { FieldworkMap } from "@/components/FieldworkMap";
 import { GroupModal, type GroupModalMode } from "@/components/GroupModal";
 import { GroupSwitcher } from "@/components/GroupSwitcher";
-import { HashtagFilterBar } from "@/components/HashtagFilterBar";
 import { PinDetailModal } from "@/components/PinDetailModal";
 import { PostPinModal } from "@/components/PostPinModal";
 import { ProfileModal } from "@/components/ProfileModal";
@@ -84,7 +83,6 @@ export function FieldworkApp({
   });
   const pendingInitialGroupIdRef = useRef<string | null>(initialGroupId);
 
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [activeClusterNode, setActiveClusterNode] =
     useState<ClusterNodeItem | null>(null);
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
@@ -107,8 +105,11 @@ export function FieldworkApp({
     lng: number;
   } | null>(null);
   const [isFollowingUser, setIsFollowingUser] = useState(true);
+  const [isAwayFromLocation, setIsAwayFromLocation] = useState(false);
+  const [recenterRequestId, setRecenterRequestId] = useState(0);
 
   const myGroups = supabaseReady ? dbGroups : demoGroups;
+  const isLoggedIn = Boolean(userId);
 
   useEffect(() => {
     const refreshDailyTopic = () => {
@@ -432,27 +433,6 @@ export function FieldworkApp({
     );
   }, [activePinsSource, activeScope, userId]);
 
-  // 現在の表示スコープ内でハッシュタグ一覧と出現回数を集計
-  const allTagsWithCount = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const pin of scopedPins) {
-      for (const tag of pin.tags) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-    }
-    return Array.from(counts.entries())
-      .map(([tag, count]) => ({ tag, count }))
-      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
-  }, [scopedPins]);
-
-  // 複数タグ選択時は OR 検索（いずれか1つでも含むピンを表示）
-  const filteredPins = useMemo(() => {
-    if (selectedTags.length === 0) return scopedPins;
-    return scopedPins.filter((pin) =>
-      pin.tags.some((t) => selectedTags.includes(t)),
-    );
-  }, [scopedPins, selectedTags]);
-
   const groupNameById = useMemo(() => {
     const map: Record<string, string> = {};
     for (const g of myGroups) {
@@ -467,14 +447,7 @@ export function FieldworkApp({
       return;
     }
     setActiveScope(scope);
-    setSelectedTags([]);
     setActiveClusterNode(null);
-  };
-
-  const handleToggleTag = (tag: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
-    );
   };
 
   const handlePinCreated = (newPin: PinWithProfile) => {
@@ -499,7 +472,6 @@ export function FieldworkApp({
       } else {
         setActiveScope({ type: "mine" });
       }
-      setSelectedTags([]);
     }
   };
 
@@ -545,7 +517,6 @@ export function FieldworkApp({
       );
     }
     setActiveScope({ type: "group", groupId: group.id });
-    setSelectedTags([]);
   };
 
   const handleGroupJoined = (group: GroupWithRole) => {
@@ -560,7 +531,6 @@ export function FieldworkApp({
       );
     }
     setActiveScope({ type: "group", groupId: group.id });
-    setSelectedTags([]);
   };
 
   const handleGroupRemoved = (groupId: string) => {
@@ -589,7 +559,6 @@ export function FieldworkApp({
     }
     if (activeScope.type === "group" && activeScope.groupId === groupId) {
       setActiveScope({ type: "public" });
-      setSelectedTags([]);
     }
     setActiveClusterNode(null);
   };
@@ -629,87 +598,74 @@ export function FieldworkApp({
   return (
     <div className="relative w-full h-dvh overflow-hidden bg-zinc-100 select-none">
       <FieldworkMap
-        pins={filteredPins}
+        pins={scopedPins}
         initialCenter={DEFAULT_CENTER}
         userLocation={userLocation}
         isFollowingUser={isFollowingUser}
+        recenterRequestId={recenterRequestId}
         onUserDragStart={() => setIsFollowingUser(false)}
         onSelectClusterNode={(node) => setActiveClusterNode(node)}
         onMapCenterChange={(c) => setMapCenter(c)}
+        onAwayFromLocationChange={setIsAwayFromLocation}
       />
 
-      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none flex flex-col gap-1.5 pt-3 pb-2 bg-gradient-to-b from-black/35 via-black/15 to-transparent">
-        <div className="px-3 flex items-center justify-between gap-2 pointer-events-auto">
-          <div
-            className="flex items-center gap-2 min-w-0 bg-white/95 backdrop-blur-md px-3 sm:px-3.5 py-2 rounded-2xl shadow-md border border-zinc-200/70"
-            title={`今日のお題：${dailyTopic}`}
-          >
-            <span className="w-6 h-6 shrink-0 rounded-lg bg-orange-500 text-white font-black text-sm flex items-center justify-center">
-              !
-            </span>
-            <h1 className="text-xs sm:text-sm font-extrabold text-zinc-900 leading-snug break-words">
-              <span className="text-orange-600">今日のお題：</span>
-              <span>{dailyTopic}</span>
-            </h1>
-          </div>
+      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none px-3 pt-3 flex items-start justify-between gap-2">
+        <div
+          className="pointer-events-auto flex items-center gap-2 min-w-0 bg-white/95 backdrop-blur-md px-3 sm:px-3.5 py-2 rounded-2xl shadow-md border border-zinc-200/70"
+          title={`今日のお題：${dailyTopic}`}
+        >
+          <span className="w-6 h-6 shrink-0 rounded-lg bg-orange-500 text-white font-black text-sm flex items-center justify-center">
+            !
+          </span>
+          <h1 className="text-xs sm:text-sm font-extrabold text-zinc-900 leading-snug break-words">
+            <span className="text-orange-600">今日のお題：</span>
+            <span>{dailyTopic}</span>
+          </h1>
+        </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowDemoPins((prev) => !prev)}
-              className={`flex items-center gap-1 px-3 py-2 rounded-2xl text-xs font-semibold shadow-md border backdrop-blur-md transition ${
-                showDemoPins
-                  ? "bg-indigo-600/95 text-white border-indigo-500"
-                  : "bg-white/95 text-zinc-700 border-zinc-200/80"
-              }`}
-              title="サンプル3Dピンの表示切替"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">サンプル</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsProfileModalOpen(true)}
-              className="flex items-center gap-2 bg-white/95 backdrop-blur-md pl-2 pr-3 py-1.5 rounded-2xl shadow-md border border-zinc-200/80 hover:bg-white transition"
-            >
-              <div className="w-7 h-7 rounded-full overflow-hidden bg-orange-100 border border-orange-400 flex items-center justify-center">
-                {profile?.icon_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={profile.icon_url}
-                    alt={profile.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <User className="w-4 h-4 text-orange-600" />
-                )}
-              </div>
-              <span className="text-xs font-bold text-zinc-800 max-w-[76px] sm:max-w-[110px] truncate">
-                {profile?.name || (userId ? "設定" : "ログイン")}
+        <button
+          type="button"
+          onClick={() => setIsProfileModalOpen(true)}
+          className={`pointer-events-auto shrink-0 w-11 h-11 rounded-full flex items-center justify-center overflow-hidden shadow-md transition active:scale-95 ${
+            isLoggedIn
+              ? "bg-orange-100 border-2 border-orange-400 ring-2 ring-white/90 hover:scale-105"
+              : "bg-white/95 backdrop-blur-md text-zinc-500 border border-zinc-300/90 hover:bg-zinc-50 hover:text-zinc-700"
+          }`}
+          aria-label={
+            isLoggedIn
+              ? profile?.name
+                ? `${profile.name} のプロフィール設定`
+                : "プロフィール設定"
+              : "ゲスト（ログイン）"
+          }
+          title={
+            isLoggedIn
+              ? profile?.name
+                ? `${profile.name} のプロフィール設定`
+                : "プロフィール設定"
+              : "ゲスト（ログイン）"
+          }
+        >
+          {isLoggedIn ? (
+            profile?.icon_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={profile.icon_url}
+                alt={profile.name || "ユーザーアイコン"}
+                className="w-full h-full object-cover"
+              />
+            ) : profile?.name?.trim() ? (
+              <span className="text-sm font-extrabold text-orange-600">
+                {profile.name.trim()[0].toUpperCase()}
               </span>
-            </button>
-          </div>
-        </div>
-
-        <div className="pointer-events-auto">
-          <HashtagFilterBar
-            allTags={allTagsWithCount}
-            selectedTags={selectedTags}
-            onToggleTag={handleToggleTag}
-            onClearTags={() => setSelectedTags([])}
-            totalPinCount={scopedPins.length}
-            filteredPinCount={filteredPins.length}
-          />
-        </div>
+            ) : (
+              <User className="w-5 h-5 text-orange-600" />
+            )
+          ) : (
+            <UserRound className="w-5 h-5" />
+          )}
+        </button>
       </header>
-
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none hidden lg:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-zinc-900/85 text-white text-xs backdrop-blur-xs shadow-lg whitespace-nowrap">
-        <Compass className="w-4 h-4 text-orange-400" />
-        <span>
-          3D「！」ピンをタップで詳細・重なりピンは展開図＆横スワイプ閲覧
-        </span>
-      </div>
 
       <GroupSwitcher
         groups={myGroups}
@@ -727,33 +683,32 @@ export function FieldworkApp({
         }
       />
 
-      <button
-        type="button"
-        onClick={() => {
-          setIsFollowingUser(true);
-          if (typeof navigator !== "undefined" && navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(
-              (pos) => {
-                setUserLocation({
-                  lat: pos.coords.latitude,
-                  lng: pos.coords.longitude,
-                });
-              },
-              () => {},
-              { enableHighAccuracy: true, timeout: 8000 },
-            );
-          }
-        }}
-        className={`fixed bottom-24 right-5 z-30 flex items-center justify-center w-12 h-12 rounded-full shadow-lg border backdrop-blur-md active:scale-95 transition ${
-          isFollowingUser && userLocation
-            ? "bg-blue-600 text-white border-blue-500 shadow-blue-500/35"
-            : "bg-white/95 text-zinc-700 border-zinc-200/80 hover:bg-white"
-        }`}
-        title="現在地へ移動・追従"
-        aria-label="現在地へ移動・追従"
-      >
-        <LocateFixed className="w-5 h-5" />
-      </button>
+      {isAwayFromLocation && (
+        <button
+          type="button"
+          onClick={() => {
+            setIsFollowingUser(true);
+            setRecenterRequestId((prev) => prev + 1);
+            if (typeof navigator !== "undefined" && navigator.geolocation) {
+              navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                  setUserLocation({
+                    lat: pos.coords.latitude,
+                    lng: pos.coords.longitude,
+                  });
+                },
+                () => {},
+                { enableHighAccuracy: true, timeout: 8000 },
+              );
+            }
+          }}
+          className="fixed bottom-24 right-5 z-30 flex items-center justify-center w-12 h-12 rounded-full shadow-lg border backdrop-blur-md active:scale-95 transition bg-white/95 text-zinc-700 border-zinc-200/80 hover:bg-white"
+          title="現在地へ移動・追従"
+          aria-label="現在地へ移動・追従"
+        >
+          <LocateFixed className="w-5 h-5" />
+        </button>
+      )}
 
       <button
         type="button"
@@ -814,11 +769,6 @@ export function FieldworkApp({
         groupNameById={groupNameById}
         onClose={() => setActiveClusterNode(null)}
         onDeletePin={handleDeletePin}
-        onSelectTag={(tag) => {
-          if (!selectedTags.includes(tag)) {
-            setSelectedTags((prev) => [...prev, tag]);
-          }
-        }}
       />
     </div>
   );
