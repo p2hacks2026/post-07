@@ -1,7 +1,16 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, LogIn, LogOut, Save, User, X } from "lucide-react";
+import {
+  Camera,
+  Loader2,
+  LogIn,
+  LogOut,
+  Save,
+  Trash2,
+  User,
+  X,
+} from "lucide-react";
 import {
   AVATARS_BUCKET,
   extractAvatarPath,
@@ -30,7 +39,8 @@ interface ProfileModalProps {
   isSupabaseReady: boolean;
   redirectNext?: string;
   onProfileUpdated: (updated: ProfileRow) => void;
-  onSignOut: () => void;
+  onSignOut: () => Promise<void> | void;
+  onAccountDeleted: () => Promise<void> | void;
 }
 
 export function ProfileModal(props: ProfileModalProps) {
@@ -47,6 +57,7 @@ function ProfileModalBody({
   redirectNext,
   onProfileUpdated,
   onSignOut,
+  onAccountDeleted,
 }: ProfileModalProps) {
   const [name, setName] = useState(profile?.name ?? "");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -54,8 +65,12 @@ function ProfileModalBody({
     profile?.icon_url ?? null
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const previewObjectUrlRef = useRef<string | null>(null);
+  const isBusy = isSaving || isSigningOut || isDeletingAccount;
 
   useEffect(() => {
     return () => {
@@ -206,6 +221,41 @@ function ProfileModalBody({
     }
   };
 
+  const handleSignOutClick = async () => {
+    setErrorMsg(null);
+    setIsSigningOut(true);
+    try {
+      await onSignOut();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "ログアウトに失敗しました"
+      );
+      setIsSigningOut(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setErrorMsg(null);
+    setIsDeletingAccount(true);
+    try {
+      const response = await fetch("/api/account", {
+        method: "DELETE",
+      });
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(body.error || "アカウントの削除に失敗しました");
+      }
+      await onAccountDeleted();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "アカウントの削除に失敗しました"
+      );
+      setIsDeletingAccount(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
       <div className="w-full max-w-md rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden">
@@ -217,7 +267,8 @@ function ProfileModalBody({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-500"
+            disabled={isBusy}
+            className="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-500 disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -310,7 +361,7 @@ function ProfileModalBody({
               <div className="flex items-center gap-2 pt-2">
                 <button
                   type="submit"
-                  disabled={isSaving}
+                  disabled={isBusy}
                   className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-orange-500 text-white font-semibold text-sm shadow hover:bg-orange-600 disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" />
@@ -319,14 +370,66 @@ function ProfileModalBody({
                 {userId && isSupabaseReady && (
                   <button
                     type="button"
-                    onClick={onSignOut}
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl border border-zinc-200 text-zinc-600 hover:bg-zinc-100 text-xs font-semibold"
+                    onClick={handleSignOutClick}
+                    disabled={isBusy}
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl border border-zinc-200 text-zinc-600 hover:bg-zinc-100 text-xs font-semibold disabled:opacity-50"
                   >
-                    <LogOut className="w-4 h-4" />
-                    <span>ログアウト</span>
+                    {isSigningOut ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <LogOut className="w-4 h-4" />
+                    )}
+                    <span>{isSigningOut ? "処理中..." : "ログアウト"}</span>
                   </button>
                 )}
               </div>
+
+              {userId && isSupabaseReady && (
+                <div className="pt-3 border-t border-zinc-100">
+                  {isConfirmingDelete ? (
+                    <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 space-y-2.5">
+                      <p className="text-xs font-semibold text-red-800 leading-relaxed">
+                        アカウントを削除すると、投稿したすべての気づきピン・写真、作成したグループ、プロフィール情報が完全に削除され、元に戻せません。本当に削除しますか？
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={handleDeleteAccount}
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {isDeletingAccount ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>削除中...</span>
+                            </>
+                          ) : (
+                            <span>完全に削除する</span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setIsConfirmingDelete(false)}
+                          className="px-3.5 py-2 rounded-xl bg-white border border-zinc-200 text-xs font-semibold text-zinc-700 disabled:opacity-50"
+                        >
+                          キャンセル
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setIsConfirmingDelete(true)}
+                      className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-2xl bg-red-50 text-red-600 hover:bg-red-100 text-xs font-bold transition disabled:opacity-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>アカウントを削除</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </form>
           )}
         </div>

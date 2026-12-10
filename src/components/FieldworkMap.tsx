@@ -20,6 +20,7 @@ interface FieldworkMapProps {
   userLocation: { lat: number; lng: number } | null;
   isFollowingUser: boolean;
   recenterRequestId?: number;
+  cacheClearToken?: number;
   onUserDragStart: () => void;
   onSelectClusterNode: (node: ClusterNodeItem) => void;
   onMapCenterChange: (center: { lat: number; lng: number }) => void;
@@ -42,6 +43,7 @@ export function FieldworkMap({
   userLocation,
   isFollowingUser,
   recenterRequestId = 0,
+  cacheClearToken = 0,
   onUserDragStart,
   onSelectClusterNode,
   onMapCenterChange,
@@ -61,6 +63,13 @@ export function FieldworkMap({
   const onAwayFromLocationChangeRef = useRef(onAwayFromLocationChange);
   const lastAwayRef = useRef(false);
   const prevRecenterRequestIdRef = useRef(recenterRequestId);
+  const prevCacheClearTokenRef = useRef(cacheClearToken);
+
+  useEffect(() => {
+    if (cacheClearToken === prevCacheClearTokenRef.current) return;
+    prevCacheClearTokenRef.current = cacheClearToken;
+    threeLayerRef.current?.clearCaches();
+  }, [cacheClearToken]);
 
   useEffect(() => {
     onAwayFromLocationChangeRef.current = onAwayFromLocationChange;
