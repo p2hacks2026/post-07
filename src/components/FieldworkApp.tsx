@@ -108,6 +108,7 @@ export function FieldworkApp({
     useState<ClusterNodeItem | null>(null);
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [cacheClearToken, setCacheClearToken] = useState(0);
   const [groupModal, setGroupModal] = useState<{
     isOpen: boolean;
     mode: GroupModalMode;
@@ -341,6 +342,7 @@ export function FieldworkApp({
       if (prevUserIdRef.current !== nextUid) {
         clearPinImageUrlCache();
         clearAvatarUrlCache();
+        setCacheClearToken((n) => n + 1);
         prevUserIdRef.current = nextUid;
       }
       if (!user) {
@@ -699,14 +701,11 @@ export function FieldworkApp({
     setActiveClusterNode(null);
   };
 
-  const handleSignOut = async () => {
-    if (supabaseReady) {
-      const supabase = createClient();
-      await supabase.auth.signOut();
-    }
+  const resetAuthSessionState = useCallback(() => {
     loadPinsRequestIdRef.current += 1;
     clearPinImageUrlCache();
     clearAvatarUrlCache();
+    setCacheClearToken((n) => n + 1);
     prevUserIdRef.current = null;
     setUserId(null);
     setProfile(null);
@@ -717,6 +716,27 @@ export function FieldworkApp({
     setIsPostModalOpen(false);
     setGroupModal({ isOpen: false, mode: "create", targetGroup: null });
     setIsProfileModalOpen(false);
+  }, []);
+
+  const handleSignOut = async () => {
+    if (supabaseReady) {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        throw new Error(`ログアウトに失敗しました: ${error.message}`);
+      }
+    }
+    resetAuthSessionState();
+    if (supabaseReady) {
+      await loadPins(false);
+    }
+  };
+
+  const handleAccountDeleted = async () => {
+    resetAuthSessionState();
+    if (supabaseReady) {
+      await loadPins(false);
+    }
   };
 
   const handleOpenPostModal = () => {
@@ -762,6 +782,7 @@ export function FieldworkApp({
         userLocation={userLocation}
         isFollowingUser={isFollowingUser}
         recenterRequestId={recenterRequestId}
+        cacheClearToken={cacheClearToken}
         onUserDragStart={() => setIsFollowingUser(false)}
         onSelectClusterNode={(node) => setActiveClusterNode(node)}
         onMapCenterChange={(c) => setMapCenter(c)}
@@ -887,6 +908,7 @@ export function FieldworkApp({
         isSupabaseReady={supabaseReady}
         onProfileUpdated={(updated) => setProfile(updated)}
         onSignOut={handleSignOut}
+        onAccountDeleted={handleAccountDeleted}
       />
 
       <PostPinModal

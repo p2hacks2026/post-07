@@ -38,10 +38,16 @@ export class PinTextureManager {
     return null;
   }
 
-  public dispose(): void {
+  public clear(): void {
     this.textureCache.forEach((tex) => tex.dispose());
     this.textureCache.clear();
     this.imageCache.clear();
+    this.loadingUrls.clear();
+    this.imageVersion += 1;
+  }
+
+  public dispose(): void {
+    this.clear();
   }
 
   public getPinImageTexture(url: string): THREE.Texture {
