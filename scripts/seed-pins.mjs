@@ -1113,8 +1113,12 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(
-    `✖ 実行エラー: ${err instanceof Error ? err.message : String(err)}`,
-  );
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`✖ 実行エラー: ${message}`);
+  if (/permission denied/i.test(message)) {
+    console.error(
+      "ヒント: 最新マイグレーション（supabase/migrations/0015_service_role_table_and_validator_grants.sql）が対象 DB に適用されているか確認してください。",
+    );
+  }
   process.exitCode = 1;
 });
