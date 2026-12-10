@@ -11,7 +11,11 @@ import { ProfileModal } from "@/components/ProfileModal";
 import { DEMO_GROUPS, DEMO_PINS } from "@/lib/demo-pins";
 import { getDailyTopic } from "@/lib/daily-topics";
 import { generateLoadTestGridPins } from "@/lib/load-test-pins";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  createClient,
+  isProductionSupabaseConfigError,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
 import {
   clearPinImageUrlCache,
   extractPinImagePath,
@@ -53,6 +57,7 @@ export function FieldworkApp({
   initialDailyTopic,
 }: FieldworkAppProps) {
   const supabaseReady = isSupabaseConfigured();
+  const isProdConfigError = isProductionSupabaseConfigError();
   const [dailyTopic, setDailyTopic] = useState<string>(
     () => initialDailyTopic ?? getDailyTopic(),
   );
@@ -654,6 +659,21 @@ export function FieldworkApp({
       targetGroup: null,
     });
   };
+
+  if (isProdConfigError) {
+    return (
+      <div className="min-h-dvh bg-zinc-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-3xl bg-white shadow-xl border border-red-200 p-6 space-y-3 text-center">
+          <h1 className="text-base font-extrabold text-red-700">
+            アプリケーション設定エラー
+          </h1>
+          <p className="text-xs text-zinc-600 leading-relaxed">
+            本番環境に必要な認証・データベース設定が構成されていません。管理者にお問い合わせください。
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative w-full h-dvh overflow-hidden bg-zinc-100 select-none">
