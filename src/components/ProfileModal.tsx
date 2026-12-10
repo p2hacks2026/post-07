@@ -1,10 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Camera, LogIn, LogOut, Save, User, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { generateAvatarBlob } from "@/lib/image-utils";
 import type { ProfileRow } from "@/types/database";
+
+const ALLOWED_AVATAR_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+const MAX_AVATAR_INPUT_BYTES = 10 * 1024 * 1024;
+const MAX_AVATAR_UPLOAD_BYTES = 2 * 1024 * 1024;
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -34,6 +42,16 @@ export function ProfileModal({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const previewObjectUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewObjectUrlRef.current) {
+        URL.revokeObjectURL(previewObjectUrlRef.current);
+        previewObjectUrlRef.current = null;
+      }
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -61,8 +79,28 @@ export function ProfileModal({
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+      setErrorMsg("アイコン画像は JPEG / PNG / WebP 形式のみ選択できます");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_INPUT_BYTES) {
+      setErrorMsg("選択できる画像サイズは 10MB 以下です");
+      e.target.value = "";
+      return;
+    }
+
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+    }
+    const nextUrl = URL.createObjectURL(file);
+    previewObjectUrlRef.current = nextUrl;
+
+    setErrorMsg(null);
     setAvatarFile(file);
-    setAvatarPreview(URL.createObjectURL(file));
+    setAvatarPreview(nextUrl);
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -92,6 +130,9 @@ export function ProfileModal({
 
       if (avatarFile) {
         const avatarBlob = await generateAvatarBlob(avatarFile);
+        if (avatarBlob.size > MAX_AVATAR_UPLOAD_BYTES) {
+          throw new Error("アイコン画像は変換後 2MB 以下にしてください");
+        }
         const avatarType = avatarBlob.type || "image/webp";
         const avatarExt = avatarType === "image/webp" ? "webp" : "jpg";
         const filePath = `${userId}/avatar-${Date.now()}.${avatarExt}`;
@@ -201,7 +242,7 @@ export function ProfileModal({
                   </span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     onChange={handleAvatarChange}
                     className="hidden"
                   />
