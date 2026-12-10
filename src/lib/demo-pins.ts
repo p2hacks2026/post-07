@@ -1,4 +1,8 @@
-import type { GroupWithRole, PinWithProfile } from "@/types/database";
+import type {
+  GroupInviteRow,
+  GroupWithRole,
+  PinWithProfile,
+} from "@/types/database";
 
 function createAvatarSvgDataUrl(bg: string, label: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
@@ -21,7 +25,6 @@ const DEMO_AVATARS = {
 export const DEMO_GROUPS: GroupWithRole[] = [
   {
     id: "demo-group-a",
-    code: "482910374615",
     name: "A班 フィールドワーク",
     created_by: "demo-user-a",
     created_at: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
@@ -29,11 +32,35 @@ export const DEMO_GROUPS: GroupWithRole[] = [
   },
   {
     id: "demo-group-b",
-    code: "739104826519",
     name: "B班 都市観察",
     created_by: "demo-user-c",
     created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
     role: "member",
+  },
+];
+
+export const DEMO_GROUP_INVITES: GroupInviteRow[] = [
+  {
+    id: "demo-invite-a",
+    group_id: "demo-group-a",
+    token: "demoInviteTokenGroupA_0123456789ab",
+    created_by: "demo-user-a",
+    expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
+    max_uses: 30,
+    use_count: 1,
+    revoked_at: null,
+    created_at: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
+  },
+  {
+    id: "demo-invite-b",
+    group_id: "demo-group-b",
+    token: "demoInviteTokenGroupB_0123456789ab",
+    created_by: "demo-user-c",
+    expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
+    max_uses: 30,
+    use_count: 2,
+    revoked_at: null,
+    created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
   },
 ];
 

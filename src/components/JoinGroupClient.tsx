@@ -7,18 +7,20 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Clock,
   Loader2,
   LogIn,
+  UserPlus,
   Users,
 } from "lucide-react";
-import { DEMO_GROUPS } from "@/lib/demo-pins";
+import { DEMO_GROUP_INVITES, DEMO_GROUPS } from "@/lib/demo-pins";
 import {
-  formatGroupCode,
-  isValidGroupCode,
-  normalizeGroupCodeInput,
+  formatInviteExpiry,
+  isValidInviteToken,
+  normalizeInviteTokenInput,
 } from "@/lib/group-utils";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import type { GroupPreview } from "@/types/database";
+import type { GroupInvitePreview } from "@/types/database";
 
 interface JoinGroupClientProps {
   rawCode: string;
@@ -27,6 +29,7 @@ interface JoinGroupClientProps {
 type JoinStatus =
   | "loading"
   | "needs_auth"
+  | "ready_to_join"
   | "joining"
   | "joined"
   | "not_found"
@@ -36,38 +39,48 @@ type JoinStatus =
 export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
   const router = useRouter();
   const supabaseReady = isSupabaseConfigured();
-  const code = normalizeGroupCodeInput(rawCode);
-  const validCode = isValidGroupCode(code);
+  const token = normalizeInviteTokenInput(rawCode);
+  const validToken = isValidInviteToken(token);
 
   const [status, setStatus] = useState<JoinStatus>(
-    validCode ? "loading" : "invalid",
+    validToken ? "loading" : "invalid",
   );
-  const [preview, setPreview] = useState<GroupPreview | null>(null);
+  const [preview, setPreview] = useState<GroupInvitePreview | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isAuthRedirecting, setIsAuthRedirecting] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    if (!validCode) return;
+    if (!validToken) return;
 
     let cancelled = false;
 
-    const executeJoin = async () => {
+    const loadPreview = async () => {
       if (!supabaseReady) {
-        const matched = DEMO_GROUPS.find((g) => g.code === code);
+        const matchedInvite = DEMO_GROUP_INVITES.find(
+          (inv) =>
+            inv.token === token &&
+            !inv.revoked_at &&
+            new Date(inv.expires_at).getTime() > Date.now() &&
+            (inv.max_uses === null || inv.use_count < inv.max_uses),
+        );
+        const matchedGroup = matchedInvite
+          ? DEMO_GROUPS.find((g) => g.id === matchedInvite.group_id)
+          : null;
         if (cancelled) return;
-        if (!matched) {
+        if (!matchedInvite || !matchedGroup) {
           setStatus("not_found");
           return;
         }
         setPreview({
-          id: matched.id,
-          code: matched.code,
-          name: matched.name,
-          member_count: 1,
+          group_name: matchedGroup.name,
+          expires_at: matchedInvite.expires_at,
+          remaining_uses:
+            matchedInvite.max_uses === null
+              ? null
+              : Math.max(matchedInvite.max_uses - matchedInvite.use_count, 0),
         });
-        setStatus("joined");
-        router.replace(`/?group=${encodeURIComponent(matched.id)}`);
+        setStatus("ready_to_join");
         return;
       }
 
@@ -75,7 +88,7 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
         const supabase = createClient();
         const [{ data: previewRows, error: previewErr }, { data: authData }] =
           await Promise.all([
-            supabase.rpc("get_group_preview_by_code", { p_code: code }),
+            supabase.rpc("get_group_invite_preview", { p_token: token }),
             supabase.auth.getUser(),
           ]);
 
@@ -89,43 +102,65 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
         }
 
         setPreview(found);
-
-        if (!authData.user) {
-          setStatus("needs_auth");
-          return;
-        }
-
-        setStatus("joining");
-        const { data: joined, error: joinErr } = await supabase.rpc(
-          "join_group_by_code",
-          { p_code: code },
-        );
-
-        if (cancelled) return;
-        if (joinErr) throw joinErr;
-
-        if (joined) {
-          setStatus("joined");
-          router.replace(`/?group=${encodeURIComponent(joined.id)}`);
-        } else {
-          setStatus("error");
-          setErrorMsg("グループへの参加結果を取得できませんでした");
-        }
+        setStatus(authData.user ? "ready_to_join" : "needs_auth");
       } catch (err) {
         if (cancelled) return;
         setStatus("error");
         setErrorMsg(
-          err instanceof Error ? err.message : "グループへの参加に失敗しました",
+          err instanceof Error
+            ? err.message
+            : "招待リンクの確認に失敗しました",
         );
       }
     };
 
-    void executeJoin();
+    void loadPreview();
 
     return () => {
       cancelled = true;
     };
-  }, [code, retryCount, router, supabaseReady, validCode]);
+  }, [retryCount, supabaseReady, token, validToken]);
+
+  const handleConfirmJoin = async () => {
+    if (!validToken) return;
+    setErrorMsg(null);
+    setStatus("joining");
+
+    if (!supabaseReady) {
+      const matchedInvite = DEMO_GROUP_INVITES.find((i) => i.token === token);
+      const matchedGroup = matchedInvite
+        ? DEMO_GROUPS.find((g) => g.id === matchedInvite.group_id)
+        : null;
+      if (!matchedGroup) {
+        setStatus("not_found");
+        return;
+      }
+      setStatus("joined");
+      router.replace(`/?group=${encodeURIComponent(matchedGroup.id)}`);
+      return;
+    }
+
+    try {
+      const supabase = createClient();
+      const { data: joined, error: joinErr } = await supabase.rpc(
+        "join_group_by_invite",
+        { p_token: token },
+      );
+
+      if (joinErr) throw joinErr;
+      if (!joined) {
+        throw new Error("グループへの参加結果を取得できませんでした");
+      }
+
+      setStatus("joined");
+      router.replace(`/?group=${encodeURIComponent(joined.id)}`);
+    } catch (err) {
+      setStatus("error");
+      setErrorMsg(
+        err instanceof Error ? err.message : "グループへの参加に失敗しました",
+      );
+    }
+  };
 
   const handleRetry = () => {
     setErrorMsg(null);
@@ -137,7 +172,7 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
     setIsAuthRedirecting(true);
     setErrorMsg(null);
     const supabase = createClient();
-    const nextPath = `/join/${code}`;
+    const nextPath = `/join/${encodeURIComponent(token)}`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
@@ -181,55 +216,84 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
             <div className="py-6 flex flex-col items-center gap-3 text-center">
               <CheckCircle2 className="w-10 h-10 text-emerald-500" />
               <p className="text-base font-bold text-zinc-900">
-                {preview?.name ?? "グループ"} に参加しました
+                {preview?.group_name ?? "グループ"} に参加しました
               </p>
               <p className="text-xs text-zinc-500">マップ画面へ移動します...</p>
             </div>
           )}
 
-          {status === "needs_auth" && preview && (
-            <div className="space-y-5">
-              <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-100 space-y-2">
-                <div className="flex items-center gap-2 text-indigo-700">
-                  <Users className="w-4 h-4 shrink-0" />
-                  <span className="text-xs font-bold">招待されたグループ</span>
+          {(status === "needs_auth" || status === "ready_to_join") &&
+            preview && (
+              <div className="space-y-5">
+                <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-100 space-y-2">
+                  <div className="flex items-center gap-2 text-indigo-700">
+                    <Users className="w-4 h-4 shrink-0" />
+                    <span className="text-xs font-bold">招待されたグループ</span>
+                  </div>
+                  <p className="text-lg font-extrabold text-zinc-900">
+                    {preview.group_name}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>有効期限: {formatInviteExpiry(preview.expires_at)}</span>
+                    </span>
+                    {preview.remaining_uses !== null && (
+                      <span>残り参加可能数: {preview.remaining_uses}回</span>
+                    )}
+                  </div>
                 </div>
-                <p className="text-lg font-extrabold text-zinc-900">
-                  {preview.name}
-                </p>
-                <div className="flex items-center justify-between text-xs text-zinc-600">
-                  <span className="font-mono">
-                    ID: {formatGroupCode(preview.code)}
-                  </span>
-                  <span>メンバー {preview.member_count}人</span>
-                </div>
-              </div>
 
-              <p className="text-sm text-zinc-600 leading-relaxed">
-                このグループに参加して投稿を閲覧・共有するには、Googleアカウントでログインしてください。
-              </p>
+                {status === "needs_auth" ? (
+                  <>
+                    <p className="text-sm text-zinc-600 leading-relaxed">
+                      このグループに参加して投稿を閲覧・共有するには、Googleアカウントでログインしてください。
+                    </p>
 
-              {errorMsg && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
-                  {errorMsg}
-                </div>
-              )}
+                    {errorMsg && (
+                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                        {errorMsg}
+                      </div>
+                    )}
 
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={isAuthRedirecting}
-                className="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-zinc-900 text-white font-semibold text-sm shadow-md hover:bg-zinc-800 disabled:opacity-60 transition"
-              >
-                {isAuthRedirecting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                    <button
+                      type="button"
+                      onClick={handleGoogleLogin}
+                      disabled={isAuthRedirecting}
+                      className="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-zinc-900 text-white font-semibold text-sm shadow-md hover:bg-zinc-800 disabled:opacity-60 transition"
+                    >
+                      {isAuthRedirecting ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <LogIn className="w-4 h-4" />
+                      )}
+                      <span>Googleでログインして続ける</span>
+                    </button>
+                  </>
                 ) : (
-                  <LogIn className="w-4 h-4" />
+                  <>
+                    <p className="text-sm text-zinc-600 leading-relaxed">
+                      参加すると、このグループに共有された「気づき」ピンを閲覧・投稿できるようになります。参加しますか？
+                    </p>
+
+                    {errorMsg && (
+                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                        {errorMsg}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleConfirmJoin}
+                      className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-indigo-600 text-white font-bold text-sm shadow-lg shadow-indigo-600/25 hover:bg-indigo-700 transition"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>このグループに参加する</span>
+                    </button>
+                  </>
                 )}
-                <span>Googleでログインして参加</span>
-              </button>
-            </div>
-          )}
+              </div>
+            )}
 
           {(status === "invalid" ||
             status === "not_found" ||
@@ -242,14 +306,14 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
                     {status === "invalid"
                       ? "招待URLの形式が正しくありません"
                       : status === "not_found"
-                        ? "グループが見つかりませんでした"
+                        ? "有効な招待リンクが見つかりませんでした"
                         : "参加処理でエラーが発生しました"}
                   </p>
                   <p>
                     {status === "invalid"
-                      ? "12桁のグループIDを含む正しい招待URLかご確認ください。"
+                      ? "正しい招待URLかご確認のうえ、もう一度お試しください。"
                       : status === "not_found"
-                        ? "グループが削除されたか、IDが誤っている可能性があります。"
+                        ? "招待リンクの有効期限切れ、利用回数上限、無効化、またはグループ削除の可能性があります。"
                         : errorMsg}
                   </p>
                 </div>
