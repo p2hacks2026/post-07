@@ -292,8 +292,6 @@ export type Database = {
       create_group_invite: {
         Args: {
           p_group_id: string;
-          p_expires_in_hours?: number;
-          p_max_uses?: number | null;
         };
         Returns: GroupInviteRow;
       };

@@ -48,19 +48,8 @@ interface GroupModalProps {
   onSelectGroup: (groupId: string | null) => void;
 }
 
-const EXPIRY_OPTIONS = [
-  { label: "1時間", hours: 1 },
-  { label: "24時間", hours: 24 },
-  { label: "72時間", hours: 72 },
-  { label: "7日間", hours: 168 },
-] as const;
-
-const MAX_USES_OPTIONS = [
-  { label: "1回", value: 1 },
-  { label: "10回", value: 10 },
-  { label: "30回", value: 30 },
-  { label: "無制限", value: null },
-] as const;
+const FIXED_INVITE_HOURS = 72;
+const FIXED_INVITE_MAX_USES = 10;
 
 function isInviteActive(invite: GroupInviteRow): boolean {
   if (invite.revoked_at) return false;
@@ -138,8 +127,6 @@ function GroupModalBody({
       !targetGroup?.id.startsWith("demo-"),
   );
 
-  const [newInviteHours, setNewInviteHours] = useState<number>(24);
-  const [newInviteMaxUses, setNewInviteMaxUses] = useState<number | null>(30);
   const [isIssuingInvite, setIsIssuingInvite] = useState(false);
   const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
 
@@ -287,8 +274,10 @@ function GroupModalBody({
           group_id: groupId,
           token: generateDemoInviteToken(),
           created_by: userId || "demo-user-a",
-          expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
-          max_uses: 30,
+          expires_at: new Date(
+            Date.now() + FIXED_INVITE_HOURS * 3600 * 1000,
+          ).toISOString(),
+          max_uses: FIXED_INVITE_MAX_USES,
           use_count: 0,
           revoked_at: null,
           created_at: nowIso,
@@ -319,8 +308,6 @@ function GroupModalBody({
         "create_group_invite",
         {
           p_group_id: newGroup.id,
-          p_expires_in_hours: 24,
-          p_max_uses: 30,
         },
       );
 
@@ -395,6 +382,9 @@ function GroupModalBody({
 
   const handleIssueInvite = async () => {
     if (!displayGroup || !isOwner) return;
+    const currentlyActive = invites.filter(isInviteActive);
+    if (currentlyActive.length > 0) return;
+
     setIsIssuingInvite(true);
     setErrorMsg(null);
 
@@ -406,27 +396,25 @@ function GroupModalBody({
           token: generateDemoInviteToken(),
           created_by: userId || "demo-user-a",
           expires_at: new Date(
-            Date.now() + newInviteHours * 3600 * 1000,
+            Date.now() + FIXED_INVITE_HOURS * 3600 * 1000,
           ).toISOString(),
-          max_uses: newInviteMaxUses,
+          max_uses: FIXED_INVITE_MAX_USES,
           use_count: 0,
           revoked_at: null,
           created_at: new Date().toISOString(),
         };
-        setInvites((prev) => [demoInvite, ...prev]);
+        setInvites([demoInvite]);
         return;
       }
 
       const supabase = createClient();
       const { data, error } = await supabase.rpc("create_group_invite", {
         p_group_id: displayGroup.id,
-        p_expires_in_hours: newInviteHours,
-        p_max_uses: newInviteMaxUses,
       });
 
       if (error) throw error;
       if (data) {
-        setInvites((prev) => [data, ...prev]);
+        setInvites([data]);
       }
     } catch (err) {
       setErrorMsg(
@@ -700,7 +688,7 @@ function GroupModalBody({
               {mode === "create" && createdInvite && (
                 <div className="space-y-2">
                   <span className="block text-xs font-bold text-zinc-700">
-                    招待URL（24時間 / 最大30回）
+                    招待URL（{FIXED_INVITE_HOURS}時間 / 最大{FIXED_INVITE_MAX_USES}回）
                   </span>
                   <div className="flex items-center gap-2">
                     <div className="flex-1 min-w-0 px-3 py-2.5 rounded-2xl bg-zinc-100 border border-zinc-200 text-xs font-mono text-zinc-700 truncate select-all">
@@ -725,158 +713,95 @@ function GroupModalBody({
                     </button>
                   </div>
                   <p className="text-[11px] text-zinc-500">
-                    このリンクは「管理・共有」からいつでも無効化や新規発行ができます。
+                    有効な招待URLは1つのみ発行されます。期限切れまたは上限到達後に「管理・共有」から再発行できます。
                   </p>
                 </div>
               )}
 
-              {mode === "detail" && isOwner && (
-                <div className="space-y-3 pt-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-700">
-                      招待リンクの管理
-                    </span>
-                    <span className="text-[11px] text-zinc-500">
-                      有効 {invites.length} / 10件
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-2.5">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label
-                          htmlFor="invite-expiry-select"
-                          className="block text-[11px] font-semibold text-zinc-600 mb-1"
-                        >
-                          有効期限
-                        </label>
-                        <select
-                          id="invite-expiry-select"
-                          value={newInviteHours}
-                          onChange={(e) =>
-                            setNewInviteHours(Number(e.target.value))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-800"
-                        >
-                          {EXPIRY_OPTIONS.map((opt) => (
-                            <option key={opt.hours} value={opt.hours}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="invite-uses-select"
-                          className="block text-[11px] font-semibold text-zinc-600 mb-1"
-                        >
-                          利用回数上限
-                        </label>
-                        <select
-                          id="invite-uses-select"
-                          value={
-                            newInviteMaxUses === null
-                              ? "unlimited"
-                              : String(newInviteMaxUses)
-                          }
-                          onChange={(e) =>
-                            setNewInviteMaxUses(
-                              e.target.value === "unlimited"
-                                ? null
-                                : Number(e.target.value),
-                            )
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-800"
-                        >
-                          {MAX_USES_OPTIONS.map((opt) => (
-                            <option
-                              key={opt.label}
-                              value={
-                                opt.value === null
-                                  ? "unlimited"
-                                  : String(opt.value)
-                              }
-                            >
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+              {mode === "detail" && isOwner && (() => {
+                const activeInvite = invites.find(isInviteActive) ?? null;
+                return (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-zinc-700">
+                        招待リンク
+                      </span>
+                      <span className="text-[11px] text-zinc-500">
+                        {FIXED_INVITE_HOURS}時間 / 最大{FIXED_INVITE_MAX_USES}回
+                      </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleIssueInvite}
-                      disabled={isIssuingInvite}
-                      className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 transition"
-                    >
-                      {isIssuingInvite ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Plus className="w-3.5 h-3.5" />
-                      )}
-                      <span>新しい招待リンクを発行</span>
-                    </button>
-                  </div>
-
-                  {isDetailLoading ? (
-                    <div className="py-3 flex justify-center">
-                      <Loader2 className="w-4 h-4 animate-spin text-zinc-400" />
-                    </div>
-                  ) : invites.length === 0 ? (
-                    <p className="text-xs text-zinc-500 px-1">
-                      現在有効な招待リンクはありません。
-                    </p>
-                  ) : (
-                    <div className="space-y-2 max-h-44 overflow-y-auto">
-                      {invites.map((inv) => {
-                        const url = buildGroupInviteUrl(inv.token);
-                        return (
-                          <div
-                            key={inv.id}
-                            className="p-2.5 rounded-2xl border border-zinc-200 bg-white space-y-1.5"
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <div className="flex-1 min-w-0 text-[11px] font-mono text-zinc-600 truncate select-all">
-                                {url}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => copyInviteUrl(inv)}
-                                className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-[11px] font-bold hover:bg-zinc-800 shrink-0"
-                              >
-                                {copiedInviteId === inv.id ? "コピー済" : "コピー"}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={revokingInviteId === inv.id}
-                                onClick={() => handleRevokeInvite(inv.id)}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-[11px] font-bold disabled:opacity-50 shrink-0"
-                                title="招待リンクを失効"
-                              >
-                                <Ban className="w-3 h-3" />
-                                <span>失効</span>
-                              </button>
-                            </div>
-                            <div className="flex items-center gap-3 text-[11px] text-zinc-500">
-                              <span className="inline-flex items-center gap-1">
-                                <Clock className="w-3 h-3" />
-                                <span>
-                                  期限: {formatInviteExpiry(inv.expires_at)}
-                                </span>
-                              </span>
-                              <span>
-                                利用: {inv.use_count} /{" "}
-                                {inv.max_uses === null ? "無制限" : inv.max_uses}
-                              </span>
-                            </div>
+                    {isDetailLoading ? (
+                      <div className="py-3 flex justify-center">
+                        <Loader2 className="w-4 h-4 animate-spin text-zinc-400" />
+                      </div>
+                    ) : activeInvite ? (
+                      <div className="p-3 rounded-2xl border border-zinc-200 bg-white space-y-2">
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex-1 min-w-0 text-[11px] font-mono text-zinc-600 truncate select-all">
+                            {buildGroupInviteUrl(activeInvite.token)}
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
+                          <button
+                            type="button"
+                            onClick={() => copyInviteUrl(activeInvite)}
+                            className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-[11px] font-bold hover:bg-zinc-800 shrink-0"
+                          >
+                            {copiedInviteId === activeInvite.id
+                              ? "コピー済"
+                              : "コピー"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={revokingInviteId === activeInvite.id}
+                            onClick={() => handleRevokeInvite(activeInvite.id)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-[11px] font-bold disabled:opacity-50 shrink-0"
+                            title="招待リンクを失効"
+                          >
+                            <Ban className="w-3 h-3" />
+                            <span>失効</span>
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            <span>
+                              期限: {formatInviteExpiry(activeInvite.expires_at)}
+                            </span>
+                          </span>
+                          <span>
+                            利用: {activeInvite.use_count} /{" "}
+                            {activeInvite.max_uses ?? FIXED_INVITE_MAX_USES}回
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500">
+                          有効な招待リンクは1つのみです。期限（{FIXED_INVITE_HOURS}時間）経過後または上限（{FIXED_INVITE_MAX_USES}回）到達後に再発行できます。
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-2.5">
+                        <p className="text-xs text-zinc-600">
+                          現在有効な招待リンクはありません。新しい招待リンクを発行できます（有効期限 {FIXED_INVITE_HOURS}時間・最大{FIXED_INVITE_MAX_USES}回）。
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleIssueInvite}
+                          disabled={isIssuingInvite}
+                          className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 transition"
+                        >
+                          {isIssuingInvite ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Plus className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            招待リンクを発行（{FIXED_INVITE_HOURS}時間・最大{FIXED_INVITE_MAX_USES}回）
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {mode === "detail" && (
                 <div className="space-y-2 pt-1 border-t border-zinc-100">
