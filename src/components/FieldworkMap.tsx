@@ -18,9 +18,11 @@ interface FieldworkMapProps {
   initialCenter: { lat: number; lng: number; zoom: number };
   userLocation: { lat: number; lng: number } | null;
   isFollowingUser: boolean;
+  recenterRequestId?: number;
   onUserDragStart: () => void;
   onSelectClusterNode: (node: ClusterNodeItem) => void;
   onMapCenterChange: (center: { lat: number; lng: number }) => void;
+  onAwayFromLocationChange?: (isAway: boolean) => void;
 }
 
 function approxDistanceMeters(
@@ -38,9 +40,11 @@ export function FieldworkMap({
   initialCenter,
   userLocation,
   isFollowingUser,
+  recenterRequestId = 0,
   onUserDragStart,
   onSelectClusterNode,
   onMapCenterChange,
+  onAwayFromLocationChange,
 }: FieldworkMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -53,7 +57,44 @@ export function FieldworkMap({
   );
   const hasCenteredInitialRef = useRef(false);
   const lastCameraTargetRef = useRef<{ lat: number; lng: number } | null>(null);
-  const prevFollowingRef = useRef(isFollowingUser);
+  const onAwayFromLocationChangeRef = useRef(onAwayFromLocationChange);
+  const lastAwayRef = useRef(false);
+  const prevRecenterRequestIdRef = useRef(recenterRequestId);
+
+  useEffect(() => {
+    onAwayFromLocationChangeRef.current = onAwayFromLocationChange;
+  }, [onAwayFromLocationChange]);
+
+  const checkAwayFromLocation = useCallback(() => {
+    const map = mapRef.current;
+    const container = containerRef.current;
+    if (!map || !container) return;
+
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    if (width <= 0 || height <= 0) return;
+
+    const anchor = userLocationRef.current ?? {
+      lat: initialCenter.lat,
+      lng: initialCenter.lng,
+    };
+    const projected = map.project([anchor.lng, anchor.lat]);
+    const pixelDistance = Math.hypot(
+      projected.x - width / 2,
+      projected.y - height / 2
+    );
+    const thresholdPx = Math.max(
+      100,
+      Math.min(180, Math.min(width, height) * 0.25)
+    );
+    const nextAway =
+      !Number.isFinite(pixelDistance) || pixelDistance >= thresholdPx;
+
+    if (lastAwayRef.current !== nextAway) {
+      lastAwayRef.current = nextAway;
+      onAwayFromLocationChangeRef.current?.(nextAway);
+    }
+  }, [initialCenter.lat, initialCenter.lng]);
 
   const recalculateClusters = useCallback(() => {
     const map = mapRef.current;
@@ -155,9 +196,6 @@ export function FieldworkMap({
       threeLayer.setUserLocation(userLocation);
     }
 
-    const becameFollowing = !prevFollowingRef.current && isFollowingUser;
-    prevFollowingRef.current = isFollowingUser;
-
     if (!map || !userLocation) return;
 
     if (!hasCenteredInitialRef.current) {
@@ -165,30 +203,47 @@ export function FieldworkMap({
       lastCameraTargetRef.current = userLocation;
       map.jumpTo({ center: [userLocation.lng, userLocation.lat] });
       recalculateClusters();
+      checkAwayFromLocation();
       return;
     }
 
-    if (!isFollowingUser) return;
+    if (!isFollowingUser) {
+      checkAwayFromLocation();
+      return;
+    }
 
     const prevTarget = lastCameraTargetRef.current;
-    if (becameFollowing || !prevTarget) {
+    if (!prevTarget) {
       lastCameraTargetRef.current = userLocation;
-      map.flyTo({
-        center: [userLocation.lng, userLocation.lat],
-        zoom: Math.max(map.getZoom(), initialCenter.zoom),
-        duration: 800,
-      });
-      return;
-    }
-
-    if (approxDistanceMeters(prevTarget, userLocation) >= 5) {
+    } else if (approxDistanceMeters(prevTarget, userLocation) >= 5) {
       lastCameraTargetRef.current = userLocation;
       map.easeTo({
         center: [userLocation.lng, userLocation.lat],
         duration: 700,
       });
     }
-  }, [userLocation, isFollowingUser, initialCenter.zoom, recalculateClusters]);
+    checkAwayFromLocation();
+  }, [userLocation, isFollowingUser, recalculateClusters, checkAwayFromLocation]);
+
+  // 「現在地へ戻る」押下時のカメラ復帰
+  useEffect(() => {
+    if (recenterRequestId === prevRecenterRequestIdRef.current) return;
+    prevRecenterRequestIdRef.current = recenterRequestId;
+
+    const map = mapRef.current;
+    if (!map) return;
+
+    const target = userLocationRef.current ?? {
+      lat: initialCenter.lat,
+      lng: initialCenter.lng,
+    };
+    lastCameraTargetRef.current = target;
+    map.flyTo({
+      center: [target.lng, target.lat],
+      zoom: Math.max(map.getZoom(), initialCenter.zoom),
+      duration: 800,
+    });
+  }, [recenterRequestId, initialCenter.lat, initialCenter.lng, initialCenter.zoom]);
 
   // ピン一覧の更新時に Supercluster インデックスを再構築
   useEffect(() => {
@@ -264,17 +319,22 @@ export function FieldworkMap({
         }
       }
       recalculateClusters();
+      checkAwayFromLocation();
     });
 
     map.on("dragstart", () => {
       onUserDragStart();
     });
 
+    map.on("move", checkAwayFromLocation);
+    map.on("resize", checkAwayFromLocation);
+
     // 軽量化のため、ズーム・移動完了時（moveend / zoomend）のみクラスタを再計算する
     const handleMoveOrZoomEnd = () => {
       const c = map.getCenter();
       onMapCenterChange({ lat: c.lat, lng: c.lng });
       recalculateClusters();
+      checkAwayFromLocation();
     };
 
     map.on("moveend", handleMoveOrZoomEnd);
