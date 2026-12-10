@@ -953,7 +953,7 @@ function GroupModalBody({
                             {canKick && isConfirmingKick && (
                               <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 space-y-2">
                                 <p className="text-[11px] font-semibold text-red-800">
-                                  「{memberName}」をグループから退出させますか？
+                                  「{memberName}」をグループから退出させますか？（このグループへの投稿共有も解除されます）
                                 </p>
                                 <div className="flex items-center gap-2">
                                   <button
@@ -1037,7 +1037,7 @@ function GroupModalBody({
                   ) : confirmAction === "leave" ? (
                     <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2.5">
                       <p className="text-xs font-semibold text-amber-900">
-                        グループ「{displayGroup.name}」から脱退しますか？
+                        グループ「{displayGroup.name}」から脱退しますか？（このグループへの投稿共有も解除されますが、自分の記録には残ります）
                       </p>
                       <div className="flex items-center gap-2">
                         <button
