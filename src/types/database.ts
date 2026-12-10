@@ -2,6 +2,7 @@ export type ProfileRow = {
   id: string;
   name: string;
   icon_url: string | null;
+  icon_path?: string | null;
   created_at: string;
 };
 
@@ -281,6 +282,13 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      update_profile: {
+        Args: {
+          p_name: string;
+          p_icon_url?: string | null;
+        };
+        Returns: ProfileRow;
+      };
       create_group: {
         Args: { p_name: string };
         Returns: GroupRow;

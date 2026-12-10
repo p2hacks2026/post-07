@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sanitizeInitialIconUrl } from "@/lib/avatar-storage";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 function resolveSiteOrigin(requestOrigin: string): string {
@@ -66,11 +67,16 @@ export async function GET(request: Request) {
         .maybeSingle();
 
       if (!existingProfile) {
-        await supabase.from("profiles").insert({
-          id: user.id,
-          name: defaultName,
-          icon_url: defaultIconUrl,
-        });
+        const { error: createProfileErr } = await supabase.rpc(
+          "update_profile",
+          {
+            p_name: defaultName,
+            p_icon_url: sanitizeInitialIconUrl(defaultIconUrl),
+          }
+        );
+        if (createProfileErr) {
+          console.error("Failed to initialize profile in auth callback:", createProfileErr);
+        }
       }
 
       return NextResponse.redirect(`${siteOrigin}${next}`);

@@ -23,6 +23,10 @@ import {
   isValidInviteToken,
   normalizeInviteTokenInput,
 } from "@/lib/group-utils";
+import {
+  getResolvedAvatarUrl,
+  resolveAvatarUrls,
+} from "@/lib/avatar-storage";
 import { createClient } from "@/lib/supabase/client";
 import type {
   GroupInviteRow,
@@ -199,15 +203,32 @@ function GroupModalBody({
             | null;
         };
         const rawMembers = (memberRes.data ?? []) as unknown as RawMember[];
+        const normalizedMembers = rawMembers.map((m) => ({
+          group_id: m.group_id,
+          user_id: m.user_id,
+          role: m.role,
+          joined_at: m.joined_at,
+          profiles: Array.isArray(m.profiles)
+            ? (m.profiles[0] ?? null)
+            : m.profiles,
+        }));
+        const avatarUrlMap = await resolveAvatarUrls(
+          supabase,
+          normalizedMembers.map((m) => m.profiles?.icon_url),
+        );
+        if (cancelled) return;
         setMembers(
-          rawMembers.map((m) => ({
-            group_id: m.group_id,
-            user_id: m.user_id,
-            role: m.role,
-            joined_at: m.joined_at,
-            profiles: Array.isArray(m.profiles)
-              ? (m.profiles[0] ?? null)
-              : m.profiles,
+          normalizedMembers.map((m) => ({
+            ...m,
+            profiles: m.profiles
+              ? {
+                  ...m.profiles,
+                  icon_url: getResolvedAvatarUrl(
+                    m.profiles.icon_url,
+                    avatarUrlMap,
+                  ),
+                }
+              : null,
           })),
         );
 

@@ -23,6 +23,13 @@ import {
   removePinImagesFromStorage,
   resolvePinImageUrls,
 } from "@/lib/pin-image-storage";
+import {
+  clearAvatarUrlCache,
+  getResolvedAvatarUrl,
+  normalizeStoredIconValue,
+  resolveAvatarUrls,
+  sanitizeInitialIconUrl,
+} from "@/lib/avatar-storage";
 import type {
   ClusterNodeItem,
   GroupRow,
@@ -197,10 +204,16 @@ export function FieldworkApp({
           pin_groups?: { group_id: string }[] | null;
         };
         const rows = data as unknown as RawPinRow[];
-        const signedUrlMap = await resolvePinImageUrls(
-          supabase,
-          rows.flatMap((row) => [row.image_url, row.thumbnail_url]),
-        );
+        const [signedUrlMap, avatarUrlMap] = await Promise.all([
+          resolvePinImageUrls(
+            supabase,
+            rows.flatMap((row) => [row.image_url, row.thumbnail_url]),
+          ),
+          resolveAvatarUrls(
+            supabase,
+            rows.map((row) => row.profiles?.icon_url),
+          ),
+        ]);
 
         if (requestId !== loadPinsRequestIdRef.current) return;
 
@@ -223,7 +236,15 @@ export function FieldworkApp({
             caption: row.caption,
             tags: row.tags,
             created_at: row.created_at,
-            profiles: row.profiles,
+            profiles: row.profiles
+              ? {
+                  ...row.profiles,
+                  icon_url: getResolvedAvatarUrl(
+                    row.profiles.icon_url,
+                    avatarUrlMap,
+                  ),
+                }
+              : null,
             group_ids: (row.pin_groups ?? []).map((pg) => pg.group_id),
           };
         });
@@ -318,6 +339,7 @@ export function FieldworkApp({
       const nextUid = user?.id ?? null;
       if (prevUserIdRef.current !== nextUid) {
         clearPinImageUrlCache();
+        clearAvatarUrlCache();
         prevUserIdRef.current = nextUid;
       }
       if (!user) {
@@ -340,7 +362,12 @@ export function FieldworkApp({
         .maybeSingle();
 
       if (existing) {
-        setProfile(existing);
+        const avatarMap = await resolveAvatarUrls(supabase, [existing.icon_url]);
+        setProfile({
+          ...existing,
+          icon_path: normalizeStoredIconValue(existing.icon_url),
+          icon_url: getResolvedAvatarUrl(existing.icon_url, avatarMap),
+        });
       } else {
         const meta = user.user_metadata ?? {};
         const defaultName = (
@@ -353,17 +380,26 @@ export function FieldworkApp({
           (typeof meta.picture === "string" && meta.picture) ||
           null;
 
-        const { data: created } = await supabase
-          .from("profiles")
-          .upsert({
-            id: user.id,
-            name: defaultName,
-            icon_url: defaultIcon,
-          })
-          .select()
-          .single();
+        const { data: created, error: createProfileErr } = await supabase.rpc(
+          "update_profile",
+          {
+            p_name: defaultName,
+            p_icon_url: sanitizeInitialIconUrl(defaultIcon),
+          },
+        );
 
-        if (created) setProfile(created);
+        if (createProfileErr) {
+          console.error("Failed to create initial profile:", createProfileErr);
+        } else if (created) {
+          const avatarMap = await resolveAvatarUrls(supabase, [
+            created.icon_url,
+          ]);
+          setProfile({
+            ...created,
+            icon_path: normalizeStoredIconValue(created.icon_url),
+            icon_url: getResolvedAvatarUrl(created.icon_url, avatarMap),
+          });
+        }
       }
 
       await Promise.all([loadMyGroups(user.id), loadPins(true)]);
@@ -642,6 +678,7 @@ export function FieldworkApp({
     }
     loadPinsRequestIdRef.current += 1;
     clearPinImageUrlCache();
+    clearAvatarUrlCache();
     prevUserIdRef.current = null;
     setUserId(null);
     setProfile(null);
