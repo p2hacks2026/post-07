@@ -327,10 +327,11 @@ export function FieldworkApp({
         setProfile(existing);
       } else {
         const meta = user.user_metadata ?? {};
-        const defaultName =
+        const defaultName = (
           (typeof meta.full_name === "string" && meta.full_name.trim()) ||
           (typeof meta.name === "string" && meta.name.trim()) ||
-          (user.email ? user.email.split("@")[0] : "フィールドワーカー");
+          "フィールドワーカー"
+        ).slice(0, 50);
         const defaultIcon =
           (typeof meta.avatar_url === "string" && meta.avatar_url) ||
           (typeof meta.picture === "string" && meta.picture) ||
