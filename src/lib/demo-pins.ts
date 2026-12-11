@@ -4,22 +4,11 @@ import type {
   PinWithProfile,
 } from "@/types/database";
 
-function createAvatarSvgDataUrl(bg: string, label: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-    <rect width="256" height="256" fill="${bg}" />
-    <circle cx="128" cy="96" r="42" fill="#ffffff" opacity="0.92" />
-    <path d="M56 220 C56 168 200 168 200 220" fill="#ffffff" opacity="0.92" />
-    <circle cx="196" cy="60" r="36" fill="#18181b" />
-    <text x="196" y="70" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="28" font-weight="800">${label}</text>
-  </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 const DEMO_AVATARS = {
-  a: createAvatarSvgDataUrl("#ea580c", "H"),
-  b: createAvatarSvgDataUrl("#2563eb", "K"),
-  c: createAvatarSvgDataUrl("#059669", "M"),
-  d: createAvatarSvgDataUrl("#7c3aed", "S"),
+  a: "/dummy-pins/avatar-01.jpg",
+  b: "/dummy-pins/avatar-02.jpg",
+  c: "/dummy-pins/avatar-03.jpg",
+  d: "/dummy-pins/avatar-04.jpg",
 };
 
 export const DEMO_GROUPS: GroupWithRole[] = [

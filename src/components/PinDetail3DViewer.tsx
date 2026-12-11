@@ -7,7 +7,16 @@ import type { PinWithProfile } from "@/types/database";
 
 interface PinDetail3DViewerProps {
   pin: PinWithProfile;
+  isExpanded: boolean;
+  onToggleExpanded: () => void;
 }
+
+const DOUBLE_TAP_MAX_INTERVAL_MS = 340;
+const DOUBLE_TAP_MAX_DISTANCE_PX = 42;
+const TAP_MAX_MOVE_PX = 12;
+const TAP_MAX_DURATION_MS = 300;
+const UNFOLD_DURATION_SEC = 0.52;
+const UNFOLD_STAGGER_SEC = 0.1;
 
 function createPanelGeometry(
   width: number,
@@ -52,8 +61,41 @@ function disposeObjectTree(root: THREE.Object3D): void {
   });
 }
 
-export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
+function computeUnfoldedSize(imgAspect: number): {
+  width: number;
+  height: number;
+} {
+  const clampedAspect = Math.max(0.65, Math.min(2.0, imgAspect));
+  const maxWidth = 4.0;
+  const maxHeight = 3.55;
+  if (clampedAspect >= maxWidth / maxHeight) {
+    return {
+      width: maxWidth,
+      height: Math.max(2.0, maxWidth / clampedAspect),
+    };
+  }
+  return {
+    width: Math.max(2.2, maxHeight * clampedAspect),
+    height: maxHeight,
+  };
+}
+
+export function PinDetail3DViewer({
+  pin,
+  isExpanded,
+  onToggleExpanded,
+}: PinDetail3DViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const isExpandedRef = useRef(isExpanded);
+  const onToggleExpandedRef = useRef(onToggleExpanded);
+
+  useEffect(() => {
+    isExpandedRef.current = isExpanded;
+  }, [isExpanded]);
+
+  useEffect(() => {
+    onToggleExpandedRef.current = onToggleExpanded;
+  }, [onToggleExpanded]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -61,14 +103,15 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
 
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
+    let containerAspect = width / height;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
-    // モデル全体(y: 0〜5.1)が上下に余裕をもって収まる横視点
-    const getCameraZ = (aspect: number) =>
-      Math.max(9.0, 6.4 / Math.max(aspect, 0.55));
-    camera.position.set(0, 2.55, getCameraZ(width / height));
-    camera.lookAt(0, 2.55, 0);
+    const camera = new THREE.PerspectiveCamera(
+      40,
+      containerAspect,
+      0.1,
+      100
+    );
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -81,39 +124,74 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     container.appendChild(renderer.domElement);
 
     // ライティング
-    scene.add(new THREE.AmbientLight(0xffffff, 1.9));
+    scene.add(new THREE.AmbientLight(0xffffff, 1.95));
     const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.35);
     dirLight1.position.set(4, 8, 6);
-    const dirLight2 = new THREE.DirectionalLight(0xe0e7ff, 0.75);
+    const dirLight2 = new THREE.DirectionalLight(0xe0e7ff, 0.7);
     dirLight2.position.set(-5, 4, -4);
     scene.add(dirLight1, dirLight2);
 
     const textureManager = new PinTextureManager(() => {
-      // テクスチャ読み込み完了時は次フレームで自動描画される
+      // アバター読み込み完了時は次フレームで自動描画される
     });
 
-    // 回転対象ルート（ここをスワイプで回す）
+    // 高解像度の展開用写真テクスチャ（WebGL2のtexStorage2D制約に合わせキャンバスサイズは固定）
+    let imageAspect = 4 / 3;
+    const photoCanvas = document.createElement("canvas");
+    photoCanvas.width = 1024;
+    photoCanvas.height = 1024;
+    const photoCtx = photoCanvas.getContext("2d");
+    if (photoCtx) {
+      photoCtx.fillStyle = "#27272a";
+      photoCtx.fillRect(0, 0, photoCanvas.width, photoCanvas.height);
+    }
+    const photoTexture = new THREE.CanvasTexture(photoCanvas);
+    photoTexture.colorSpace = THREE.SRGBColorSpace;
+    photoTexture.anisotropy = Math.min(
+      renderer.capabilities.getMaxAnisotropy(),
+      4
+    );
+
+    let disposed = false;
+    const primaryUrl = pin.image_url || pin.thumbnail_url || "";
+    const fallbackUrl =
+      pin.thumbnail_url && pin.thumbnail_url !== primaryUrl
+        ? pin.thumbnail_url
+        : "";
+
+    const loadPhotoIntoTexture = (url: string, allowFallback: boolean) => {
+      if (!url) return;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (disposed) return;
+        const naturalW = img.naturalWidth || img.width || 1;
+        const naturalH = img.naturalHeight || img.height || 1;
+        imageAspect = naturalW / naturalH;
+
+        if (photoCtx) {
+          photoCtx.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
+          photoCtx.drawImage(img, 0, 0, photoCanvas.width, photoCanvas.height);
+          photoTexture.needsUpdate = true;
+        }
+      };
+      img.onerror = () => {
+        if (disposed) return;
+        if (allowFallback && fallbackUrl) {
+          loadPhotoIntoTexture(fallbackUrl, false);
+        }
+      };
+      img.src = url;
+    };
+
+    loadPhotoIntoTexture(primaryUrl, true);
+
     const pivotGroup = new THREE.Group();
     scene.add(pivotGroup);
 
-    // 足元リング
-    const groundRingGeo = new THREE.RingGeometry(0.45, 0.72, 32);
-    groundRingGeo.rotateX(-Math.PI / 2);
-    const groundRing = new THREE.Mesh(
-      groundRingGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xf97316,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.7,
-      })
-    );
-    groundRing.position.y = 0.02;
-    pivotGroup.add(groundRing);
-
-    // 下部アバター球体
+    // 下部アバター球体（「！」の点）
     const avatarGroup = new THREE.Group();
-    avatarGroup.position.set(0, 0.7, 0);
+    avatarGroup.position.set(0, 0.75, 0);
     pivotGroup.add(avatarGroup);
 
     const sphereRadius = 0.5;
@@ -131,26 +209,22 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     );
     avatarGroup.add(sphereMesh);
 
-    // 上部直方体（展開図から折りたたまれる3Dボックス）
+    // 上部直方体（「！」の縦棒：展開図配列 左→正面→右→背面）
     const boxBodyGroup = new THREE.Group();
-    boxBodyGroup.position.set(0, 3.3, 0);
+    boxBodyGroup.position.set(0, 3.35, 0);
     pivotGroup.add(boxBodyGroup);
 
-    const texture = textureManager.getUnfoldedPinTexture(
-      pin.image_url || pin.thumbnail_url || ""
-    );
-
     const boxWidth = 1.0;
-    const boxHeight = 3.6;
+    const boxHeight = 3.5;
     const boxDepth = 1.0;
     const perimeter = 2 * (boxWidth + boxDepth);
     const u0 = 0;
-    const u1 = boxWidth / perimeter;
-    const u2 = (boxWidth + boxDepth) / perimeter;
-    const u3 = (2 * boxWidth + boxDepth) / perimeter;
+    const u1 = boxDepth / perimeter;
+    const u2 = (boxDepth + boxWidth) / perimeter;
+    const u3 = (2 * boxDepth + boxWidth) / perimeter;
 
     const panelMaterial = new THREE.MeshBasicMaterial({
-      map: texture,
+      map: photoTexture,
       side: THREE.DoubleSide,
     });
 
@@ -158,7 +232,7 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     boxBodyGroup.add(foldGroup);
 
     const frontPanel = new THREE.Mesh(
-      createPanelGeometry(boxWidth, boxHeight, u0, u1),
+      createPanelGeometry(boxWidth, boxHeight, u1, u2),
       panelMaterial
     );
     frontPanel.position.z = boxDepth / 2;
@@ -167,7 +241,7 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     const leftHinge = new THREE.Group();
     leftHinge.position.x = -boxWidth / 2;
     const leftPanel = new THREE.Mesh(
-      createPanelGeometry(boxDepth, boxHeight, u3, 1),
+      createPanelGeometry(boxDepth, boxHeight, u0, u1),
       panelMaterial
     );
     leftPanel.position.x = -boxDepth / 2;
@@ -177,7 +251,7 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     const rightHinge = new THREE.Group();
     rightHinge.position.x = boxWidth / 2;
     const rightPanel = new THREE.Mesh(
-      createPanelGeometry(boxDepth, boxHeight, u1, u2),
+      createPanelGeometry(boxDepth, boxHeight, u2, u3),
       panelMaterial
     );
     rightPanel.position.x = boxDepth / 2;
@@ -187,7 +261,7 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     const backHinge = new THREE.Group();
     backHinge.position.x = boxDepth;
     const backPanel = new THREE.Mesh(
-      createPanelGeometry(boxWidth, boxHeight, u2, u3),
+      createPanelGeometry(boxWidth, boxHeight, u3, 1),
       panelMaterial
     );
     backPanel.position.x = boxWidth / 2;
@@ -195,36 +269,73 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     rightHinge.add(backHinge);
 
     const topCap = new THREE.Mesh(
-      createPanelGeometry(boxWidth, boxDepth, u0, u1, 1),
+      createPanelGeometry(boxWidth, boxDepth, u1, u2, 1),
       panelMaterial
     );
     topCap.position.y = boxHeight / 2;
     topCap.rotation.x = -Math.PI / 2;
-    topCap.visible = false;
     foldGroup.add(topCap);
 
     const bottomCap = new THREE.Mesh(
-      createPanelGeometry(boxWidth, boxDepth, u0, u1, 0),
+      createPanelGeometry(boxWidth, boxDepth, u1, u2, 0),
       panelMaterial
     );
     bottomCap.position.y = -boxHeight / 2;
     bottomCap.rotation.x = Math.PI / 2;
-    bottomCap.visible = false;
     foldGroup.add(bottomCap);
 
-    // スワイプ（ポインタードラッグ）による回転状態
+    const getCameraZ = (aspect: number, expanded: boolean) => {
+      const safeAspect = Math.max(aspect, 0.4);
+      if (expanded) {
+        const { width: unfoldedW } = computeUnfoldedSize(imageAspect);
+        return Math.max(6.8, (unfoldedW * 1.24) / (0.7279 * safeAspect));
+      }
+      return Math.max(7.2, 2.7 / safeAspect);
+    };
+
+    let currentCameraY = 2.68;
+    let currentCameraZ = getCameraZ(containerAspect, isExpandedRef.current);
+    camera.position.set(0, currentCameraY, currentCameraZ);
+    camera.lookAt(0, currentCameraY, 0);
+
+    // 展開・折りたたみアニメーション状態（0 = 完全展開, 1 = 完全折りたたみ）
+    let prevExpanded = isExpandedRef.current;
+    let transitionProgress = prevExpanded ? 0 : 1; // 1 = folded, 0 = expanded
+    let transitionDir: -1 | 0 | 1 = 0;
+    let transitionElapsed = 0;
+    let transitionStartFoldSide = prevExpanded ? 0 : 1;
+    let transitionStartFoldBack = prevExpanded ? 0 : 1;
+    let foldSide = transitionStartFoldSide;
+    let foldBack = transitionStartFoldBack;
+
+    // ドラッグ回転＆ダブルタップ検出状態
     let isDragging = false;
+    let activePointerId: number | null = null;
+    let downX = 0;
+    let downY = 0;
+    let downTime = 0;
+    let maxMoveDist = 0;
     let lastPointerX = 0;
     let lastPointerY = 0;
-    let targetRotY = -0.35; // 初期角度：少し斜め横から立体感が見える角度
-    let targetRotX = 0.04;
+    let lastTapTime = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
+
+    let targetRotY = prevExpanded ? 0 : -0.35;
+    let targetRotX = prevExpanded ? 0 : 0.04;
     let currentRotY = targetRotY;
     let currentRotX = targetRotX;
     let velocityY = 0;
 
     const handlePointerDown = (e: PointerEvent) => {
+      if (activePointerId !== null) return;
       e.stopPropagation();
+      activePointerId = e.pointerId;
       isDragging = true;
+      downX = e.clientX;
+      downY = e.clientY;
+      downTime = performance.now();
+      maxMoveDist = 0;
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
       velocityY = 0;
@@ -232,25 +343,58 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     };
 
     const handlePointerMove = (e: PointerEvent) => {
-      if (!isDragging) return;
+      if (!isDragging || e.pointerId !== activePointerId) return;
       e.stopPropagation();
+      const totalDist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (totalDist > maxMoveDist) {
+        maxMoveDist = totalDist;
+      }
+
       const dx = e.clientX - lastPointerX;
       const dy = e.clientY - lastPointerY;
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
 
-      const rotDeltaY = dx * 0.012;
-      targetRotY += rotDeltaY;
-      velocityY = rotDeltaY;
-      targetRotX = Math.max(-0.45, Math.min(0.45, targetRotX + dy * 0.006));
+      if (maxMoveDist > 4) {
+        const rotDeltaY = dx * 0.012;
+        targetRotY += rotDeltaY;
+        velocityY = rotDeltaY;
+        targetRotX = Math.max(-0.4, Math.min(0.4, targetRotX + dy * 0.005));
+      }
     };
 
     const handlePointerUp = (e: PointerEvent) => {
-      if (!isDragging) return;
+      if (!isDragging || e.pointerId !== activePointerId) return;
       e.stopPropagation();
       isDragging = false;
+      activePointerId = null;
       if (renderer.domElement.hasPointerCapture(e.pointerId)) {
         renderer.domElement.releasePointerCapture(e.pointerId);
+      }
+
+      const now = performance.now();
+      if (
+        e.type === "pointerup" &&
+        maxMoveDist <= TAP_MAX_MOVE_PX &&
+        now - downTime <= TAP_MAX_DURATION_MS
+      ) {
+        const sinceLastTap = now - lastTapTime;
+        const distFromLastTap = Math.hypot(
+          e.clientX - lastTapX,
+          e.clientY - lastTapY
+        );
+        if (
+          lastTapTime > 0 &&
+          sinceLastTap <= DOUBLE_TAP_MAX_INTERVAL_MS &&
+          distFromLastTap <= DOUBLE_TAP_MAX_DISTANCE_PX
+        ) {
+          lastTapTime = 0;
+          onToggleExpandedRef.current();
+        } else {
+          lastTapTime = now;
+          lastTapX = e.clientX;
+          lastTapY = e.clientY;
+        }
       }
     };
 
@@ -264,9 +408,8 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
       if (!entry) return;
       const w = Math.max(entry.contentRect.width, 1);
       const h = Math.max(entry.contentRect.height, 1);
-      const aspect = w / h;
-      camera.aspect = aspect;
-      camera.position.z = getCameraZ(aspect);
+      containerAspect = w / h;
+      camera.aspect = containerAspect;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     });
@@ -275,20 +418,77 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     const easeInOutCubic = (t: number) =>
       t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-    const startTime = performance.now();
+    let lastFrameTime = performance.now();
     let rafId = 0;
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      const elapsedSec = (now - startTime) / 1000;
+      const dtSec = Math.min((now - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = now;
 
-      // 折りたたみアニメーション（0.2〜1.4秒）
-      const foldSide = easeInOutCubic(
-        Math.min(Math.max(elapsedSec - 0.15, 0) / 0.9, 1)
-      );
-      const foldBack = easeInOutCubic(
-        Math.min(Math.max(elapsedSec - 0.35, 0) / 0.9, 1)
-      );
+      const expandedNow = isExpandedRef.current;
+      if (expandedNow !== prevExpanded) {
+        prevExpanded = expandedNow;
+        transitionStartFoldSide = foldSide;
+        transitionStartFoldBack = foldBack;
+        transitionElapsed = 0;
+        transitionDir = expandedNow ? -1 : 1;
+        velocityY = 0;
+
+        if (expandedNow) {
+          // 展開時は正面へまっすぐ向ける
+          targetRotY =
+            Math.round(currentRotY / (Math.PI * 2)) * (Math.PI * 2);
+          targetRotX = 0;
+        }
+      }
+
+      if (transitionDir === -1) {
+        // 折りたたみ → 展開（背面から開き、少し遅れて左右が開く）
+        transitionElapsed += dtSec;
+        const tBack = easeInOutCubic(
+          Math.min(transitionElapsed / UNFOLD_DURATION_SEC, 1)
+        );
+        const tSide = easeInOutCubic(
+          Math.min(
+            Math.max(transitionElapsed - UNFOLD_STAGGER_SEC, 0) /
+              UNFOLD_DURATION_SEC,
+            1
+          )
+        );
+        foldBack = transitionStartFoldBack * (1 - tBack);
+        foldSide = transitionStartFoldSide * (1 - tSide);
+        if (tBack >= 1 && tSide >= 1) {
+          foldBack = 0;
+          foldSide = 0;
+          transitionDir = 0;
+        }
+      } else if (transitionDir === 1) {
+        // 展開 → 折りたたみ（左右から閉じ、少し遅れて背面が閉じる）
+        transitionElapsed += dtSec;
+        const tSide = easeInOutCubic(
+          Math.min(transitionElapsed / UNFOLD_DURATION_SEC, 1)
+        );
+        const tBack = easeInOutCubic(
+          Math.min(
+            Math.max(transitionElapsed - UNFOLD_STAGGER_SEC, 0) /
+              UNFOLD_DURATION_SEC,
+            1
+          )
+        );
+        foldSide =
+          transitionStartFoldSide + (1 - transitionStartFoldSide) * tSide;
+        foldBack =
+          transitionStartFoldBack + (1 - transitionStartFoldBack) * tBack;
+        if (tSide >= 1 && tBack >= 1) {
+          foldSide = 1;
+          foldBack = 1;
+          transitionDir = 0;
+        }
+      }
+
+      transitionProgress = (foldSide + foldBack) * 0.5;
+      const unfoldT = 1 - transitionProgress;
 
       leftHinge.rotation.y = (-Math.PI / 2) * foldSide;
       rightHinge.rotation.y = (Math.PI / 2) * foldSide;
@@ -297,28 +497,49 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
       foldGroup.position.x = -(boxWidth / 2) * (1 - foldSide);
       foldGroup.position.z = -(boxDepth / 2) * (1 - foldSide);
 
-      const isFolded = foldBack >= 0.999;
-      topCap.visible = isFolded;
-      bottomCap.visible = isFolded;
+      const isFullyFolded = foldBack >= 0.995 && foldSide >= 0.995;
+      topCap.visible = isFullyFolded;
+      bottomCap.visible = isFullyFolded;
 
-      // スワイプ慣性＆未操作時のゆっくり回転
+      // 展開時は元写真のアスペクト比に合わせて自然に表示
+      const { width: unfoldedW, height: unfoldedH } =
+        computeUnfoldedSize(imageAspect);
+      const targetScaleX = 1 + (unfoldedW / 4.0 - 1) * unfoldT;
+      const targetScaleY = 1 + (unfoldedH / boxHeight - 1) * unfoldT;
+      boxBodyGroup.scale.set(targetScaleX, targetScaleY, 1);
+
+      const foldedBoxY = 3.35;
+      const unfoldedBoxY = 1.85 + unfoldedH / 2;
+      const floatOffset =
+        Math.sin(now * 0.0025) * 0.06 * transitionProgress;
+      const boxY =
+        foldedBoxY + (unfoldedBoxY - foldedBoxY) * unfoldT + floatOffset;
+      boxBodyGroup.position.y = boxY;
+
+      // カメラの距離と高さ中心をスムーズに追従
+      const currentTopY = boxY + (boxHeight * targetScaleY) / 2;
+      const desiredCameraY = (0.25 + currentTopY) * 0.5;
+      const desiredCameraZ = getCameraZ(containerAspect, expandedNow);
+      currentCameraY += (desiredCameraY - currentCameraY) * 0.14;
+      currentCameraZ += (desiredCameraZ - currentCameraZ) * 0.14;
+      camera.position.set(0, currentCameraY, currentCameraZ);
+      camera.lookAt(0, currentCameraY, 0);
+
+      // スワイプ慣性＆折りたたみ中のゆっくり自動回転
       if (!isDragging) {
         if (Math.abs(velocityY) > 0.0005) {
           targetRotY += velocityY;
           velocityY *= 0.94;
-        } else {
-          targetRotY += 0.0035;
+        } else if (!expandedNow) {
+          targetRotY += 0.42 * dtSec;
         }
       }
 
-      currentRotY += (targetRotY - currentRotY) * 0.18;
-      currentRotX += (targetRotX - currentRotX) * 0.18;
+      currentRotY += (targetRotY - currentRotY) * 0.16;
+      currentRotX += (targetRotX - currentRotX) * 0.16;
 
       pivotGroup.rotation.y = currentRotY;
       pivotGroup.rotation.x = currentRotX;
-
-      // 軽い浮遊感
-      boxBodyGroup.position.y = 3.3 + Math.sin(now * 0.0025) * 0.06;
 
       renderer.render(scene, camera);
     };
@@ -326,6 +547,7 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
@@ -333,6 +555,7 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
       renderer.domElement.removeEventListener("pointercancel", handlePointerUp);
       disposeObjectTree(pivotGroup);
+      photoTexture.dispose();
       textureManager.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
@@ -344,7 +567,11 @@ export function PinDetail3DViewer({ pin }: PinDetail3DViewerProps) {
     <div
       ref={containerRef}
       className="w-full h-full cursor-grab active:cursor-grabbing touch-none select-none"
-      aria-label="3Dピンモデルビューア（スワイプで回転）"
+      aria-label={
+        isExpanded
+          ? "展開された写真（ダブルタップで「！」に戻す）"
+          : "3Dピンモデル（スワイプで回転・ダブルタップで写真を展開）"
+      }
     />
   );
 }
