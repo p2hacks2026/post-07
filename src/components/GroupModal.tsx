@@ -608,7 +608,7 @@ function GroupModalBody({
                 <input
                   id="group-name-input"
                   type="text"
-                  maxLength={50}
+                  maxLength={12}
                   value={groupName}
                   onChange={(e) => setGroupName(e.target.value)}
                   placeholder="例：フィールドワーク A班"

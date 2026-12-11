@@ -81,6 +81,28 @@ body {
   }
 }
 
+@keyframes room-panel-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.86);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes room-card-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .animate-road-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
@@ -89,6 +111,15 @@ body {
 
 .animate-fade-slide-up {
   animation: fade-slide-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-room-panel-pop {
+  transform-origin: bottom left;
+  animation: room-panel-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-room-card-pop {
+  animation: room-card-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .memo-ruled-textarea {

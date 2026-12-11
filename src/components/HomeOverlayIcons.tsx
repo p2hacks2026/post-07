@@ -139,3 +139,41 @@ export function CapturePlusIcon({ className = "w-3.5 h-3.5" }: IconProps) {
     </svg>
   );
 }
+
+export function CreateRoomHomeIcon({ className = "w-5 h-5" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M7.8 11.4 12 7.8l4.2 3.6" />
+      <path d="M9.2 10.6v5.1h5.6v-5.1" />
+    </svg>
+  );
+}
+
+export function JoinRoomArrowIcon({ className = "w-5 h-5" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M8.2 12h7.6" />
+      <path d="m12.8 8.8 3.2 3.2-3.2 3.2" />
+    </svg>
+  );
+}

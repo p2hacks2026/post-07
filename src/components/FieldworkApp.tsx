@@ -580,6 +580,20 @@ export function FieldworkApp({
     return map;
   }, [myGroups]);
 
+  const { publicPinCount, groupPinCounts } = useMemo(() => {
+    let publicCount = 0;
+    const byGroup: Record<string, number> = {};
+    for (const pin of activePinsSource) {
+      if (pin.is_public) {
+        publicCount += 1;
+      }
+      for (const gid of pin.group_ids) {
+        byGroup[gid] = (byGroup[gid] ?? 0) + 1;
+      }
+    }
+    return { publicPinCount: publicCount, groupPinCounts: byGroup };
+  }, [activePinsSource]);
+
   const handleSelectScope = (scope: MapScope) => {
     if (scope.type === "mine" && supabaseReady && !userId) {
       setIsProfileModalOpen(true);
@@ -661,6 +675,7 @@ export function FieldworkApp({
       );
     }
     setActiveScope({ type: "group", groupId: group.id });
+    setActiveClusterNode(null);
   };
 
   const handleGroupJoined = (group: GroupWithRole) => {
@@ -675,6 +690,7 @@ export function FieldworkApp({
       );
     }
     setActiveScope({ type: "group", groupId: group.id });
+    setActiveClusterNode(null);
   };
 
   const handleGroupRemoved = (groupId: string) => {
@@ -751,18 +767,6 @@ export function FieldworkApp({
       return;
     }
     setIsPostModalOpen(true);
-  };
-
-  const handleOpenGroupAction = (mode: "create" | "join") => {
-    if (supabaseReady && !userId) {
-      setIsProfileModalOpen(true);
-      return;
-    }
-    setGroupModal({
-      isOpen: true,
-      mode,
-      targetGroup: null,
-    });
   };
 
   if (isProdConfigError) {
@@ -878,9 +882,16 @@ export function FieldworkApp({
         groups={myGroups}
         activeScope={activeScope}
         isAuthenticated={!supabaseReady || Boolean(userId)}
+        isSupabaseReady={supabaseReady}
+        userId={userId}
+        demoGroups={demoGroups}
+        demoPins={demoPins}
+        publicPinCount={publicPinCount}
+        groupPinCounts={groupPinCounts}
         onSelectScope={handleSelectScope}
-        onOpenCreate={() => handleOpenGroupAction("create")}
-        onOpenJoin={() => handleOpenGroupAction("join")}
+        onGroupCreated={handleGroupCreated}
+        onGroupJoined={handleGroupJoined}
+        onRequireAuth={() => setIsProfileModalOpen(true)}
         onOpenDetail={(group) =>
           setGroupModal({
             isOpen: true,

@@ -42,10 +42,18 @@ export type GroupInviteRow = {
   created_at: string;
 };
 
+export type GroupInvitePreviewMember = {
+  id: string;
+  name: string;
+  icon_url: string | null;
+};
+
 export type GroupInvitePreview = {
   group_name: string;
   expires_at: string;
   remaining_uses: number | null;
+  member_count?: number;
+  members?: GroupInvitePreviewMember[];
 };
 
 export type MapScope =
