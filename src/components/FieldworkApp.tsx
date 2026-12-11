@@ -138,6 +138,10 @@ export function FieldworkApp({
 
   const myGroups = supabaseReady ? dbGroups : demoGroups;
   const isLoggedIn = Boolean(userId);
+  const activeGroup =
+    activeScope.type === "group"
+      ? (myGroups.find((g) => g.id === activeScope.groupId) ?? null)
+      : null;
 
   useEffect(() => {
     const refreshDailyTopic = () => {
@@ -867,14 +871,23 @@ export function FieldworkApp({
             />
           </button>
 
-          <button
-            type="button"
-            className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-[#F6C853] shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-[#F7C143] flex items-center justify-center transition hover:scale-105 active:scale-95"
-            aria-label="設定"
-            title="設定"
-          >
-            <SettingsGearIcon className="w-7 h-7 sm:w-8 sm:h-8" />
-          </button>
+          {activeGroup && (
+            <button
+              type="button"
+              onClick={() =>
+                setGroupModal({
+                  isOpen: true,
+                  mode: "detail",
+                  targetGroup: activeGroup,
+                })
+              }
+              className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-[#F6C853] shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-[#F7C143] flex items-center justify-center transition hover:scale-105 active:scale-95"
+              aria-label={`${activeGroup.name} の共有・設定`}
+              title={`${activeGroup.name} の共有・設定`}
+            >
+              <SettingsGearIcon className="w-7 h-7 sm:w-8 sm:h-8" />
+            </button>
+          )}
         </div>
       </header>
 
