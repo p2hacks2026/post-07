@@ -4,13 +4,16 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Bookmark,
   Check,
-  ChevronUp,
   Globe,
   Plus,
   Settings2,
   UserPlus,
   Users,
 } from "lucide-react";
+import {
+  MyRoomUsersIcon,
+  SwapArrowsIcon,
+} from "@/components/HomeOverlayIcons";
 import type { GroupWithRole, MapScope } from "@/types/database";
 
 interface GroupSwitcherProps {
@@ -72,20 +75,14 @@ export function GroupSwitcher({
   const triggerLabel = activeGroup
     ? activeGroup.name
     : isMineSelected
-      ? "自分の記録"
+      ? "マイルーム"
       : "全体";
-
-  const triggerStyle = activeGroup
-    ? "bg-indigo-600 text-white shadow-indigo-600/35 hover:bg-indigo-700"
-    : isMineSelected
-      ? "bg-emerald-600 text-white shadow-emerald-600/35 hover:bg-emerald-700"
-      : "bg-white text-zinc-900 shadow-zinc-900/15 hover:bg-zinc-50 border border-zinc-200";
 
   return (
     <div ref={containerRef} className="fixed bottom-6 left-4 z-30">
       {isOpen && (
         <div
-          className="absolute bottom-full left-0 mb-2.5 w-76 max-w-[calc(100vw-2rem)] rounded-3xl bg-white/98 backdrop-blur-md text-zinc-900 shadow-2xl border border-zinc-200/90 overflow-hidden"
+          className="absolute bottom-full left-0 mb-3 w-76 max-w-[calc(100vw-2rem)] rounded-3xl bg-white/98 backdrop-blur-md text-zinc-900 shadow-2xl border border-zinc-200/90 overflow-hidden"
           role="menu"
           aria-label="表示する世界の切替メニュー"
         >
@@ -164,7 +161,7 @@ export function GroupSwitcher({
                 >
                   <Bookmark className="w-4 h-4" />
                 </span>
-                <span className="truncate">自分の記録（自分の投稿のみ）</span>
+                <span className="truncate">マイルーム（自分の投稿のみ）</span>
               </span>
               {isMineSelected && (
                 <Check className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -267,23 +264,25 @@ export function GroupSwitcher({
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`flex items-center gap-2 pl-3 pr-3.5 py-3.5 rounded-full font-bold text-xs sm:text-sm shadow-xl transition active:scale-95 ring-4 ring-white/80 max-w-[52vw] sm:max-w-[260px] ${triggerStyle}`}
+        className="group inline-flex items-center transition-transform active:scale-95 focus:outline-none"
         aria-expanded={isOpen}
         aria-haspopup="menu"
+        aria-label={`マップ切替：${triggerLabel}`}
       >
-        {activeGroup ? (
-          <Users className="w-4 h-4 shrink-0" />
-        ) : isMineSelected ? (
-          <Bookmark className="w-4 h-4 shrink-0" />
-        ) : (
-          <Globe className="w-4 h-4 text-orange-500 shrink-0" />
-        )}
-        <span className="truncate">{triggerLabel}</span>
-        <ChevronUp
-          className={`w-4 h-4 shrink-0 transition-transform ${
-            isOpen ? "rotate-180" : ""
-          }`}
-        />
+        <span className="relative z-10 w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-[#F38B1C] shadow-[0_4px_14px_rgba(0,0,0,0.14)] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+          <MyRoomUsersIcon className="w-10 h-10 sm:w-11 sm:h-11" />
+          <span
+            className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border-[1.5px] border-[#F38B1C] text-[#F38B1C] flex items-center justify-center shadow-xs"
+            aria-hidden="true"
+          >
+            <SwapArrowsIcon className="w-3.5 h-3.5" />
+          </span>
+        </span>
+        <span className="relative z-0 -ml-5 pl-8 pr-5 py-2.5 rounded-r-full bg-white/95 backdrop-blur-sm shadow-[0_4px_12px_rgba(0,0,0,0.12)] border border-l-0 border-black/[0.04] max-w-[46vw] sm:max-w-[200px]">
+          <span className="block truncate text-[15px] sm:text-base font-bold text-zinc-900 leading-tight">
+            {triggerLabel}
+          </span>
+        </span>
       </button>
     </div>
   );

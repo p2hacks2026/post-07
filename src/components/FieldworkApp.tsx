@@ -1,10 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, LocateFixed, User, UserRound } from "lucide-react";
+import { LocateFixed, User, UserRound } from "lucide-react";
 import { FieldworkMap } from "@/components/FieldworkMap";
 import { GroupModal, type GroupModalMode } from "@/components/GroupModal";
 import { GroupSwitcher } from "@/components/GroupSwitcher";
+import {
+  CaptureExclamationIcon,
+  CapturePlusIcon,
+  NotificationBellIcon,
+  SettingsGearIcon,
+} from "@/components/HomeOverlayIcons";
 import { PinDetailModal } from "@/components/PinDetailModal";
 import { PostPinModal } from "@/components/PostPinModal";
 import { ProfileModal } from "@/components/ProfileModal";
@@ -789,62 +795,83 @@ export function FieldworkApp({
         onAwayFromLocationChange={setIsAwayFromLocation}
       />
 
-      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none px-3 pt-3 flex items-start justify-between gap-2">
+      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none px-4 pt-4 sm:pt-5 flex items-start justify-between gap-3">
         <div
-          className="pointer-events-auto flex items-center gap-2 min-w-0 bg-white/95 backdrop-blur-md px-3 sm:px-3.5 py-2 rounded-2xl shadow-md border border-zinc-200/70"
+          className="pointer-events-auto min-w-[164px] max-w-[calc(100%-4.75rem)] bg-white/95 backdrop-blur-sm px-5 py-2.5 rounded-[28px] shadow-[0_4px_14px_rgba(0,0,0,0.10)] border border-black/[0.04]"
           title={`今日のお題：${dailyTopic}`}
         >
-          <span className="w-6 h-6 shrink-0 rounded-lg bg-orange-500 text-white font-black text-sm flex items-center justify-center">
-            !
-          </span>
-          <h1 className="text-xs sm:text-sm font-extrabold text-zinc-900 leading-snug break-words">
-            <span className="text-orange-600">今日のお題：</span>
-            <span>{dailyTopic}</span>
+          <p className="text-[10px] sm:text-[11px] font-bold text-[#F58220] leading-tight">
+            今日のお題
+          </p>
+          <h1 className="mt-0.5 text-[15px] sm:text-base font-bold text-zinc-900 leading-snug break-words">
+            {dailyTopic}
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsProfileModalOpen(true)}
-          className={`pointer-events-auto shrink-0 w-11 h-11 rounded-full flex items-center justify-center overflow-hidden shadow-md transition active:scale-95 ${
-            isLoggedIn
-              ? "bg-orange-100 border-2 border-orange-400 hover:scale-105"
-              : "bg-white/95 backdrop-blur-md text-zinc-500 border border-zinc-300/90 hover:bg-zinc-50 hover:text-zinc-700"
-          }`}
-          aria-label={
-            isLoggedIn
-              ? profile?.name
-                ? `${profile.name} のプロフィール設定`
-                : "プロフィール設定"
-              : "ゲスト（ログイン）"
-          }
-          title={
-            isLoggedIn
-              ? profile?.name
-                ? `${profile.name} のプロフィール設定`
-                : "プロフィール設定"
-              : "ゲスト（ログイン）"
-          }
-        >
-          {isLoggedIn ? (
-            profile?.icon_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={profile.icon_url}
-                alt={profile.name || "ユーザーアイコン"}
-                className="w-full h-full object-cover"
-              />
-            ) : profile?.name?.trim() ? (
-              <span className="text-sm font-extrabold text-orange-600">
-                {profile.name.trim()[0].toUpperCase()}
-              </span>
-            ) : (
-              <User className="w-5 h-5 text-orange-600" />
-            )
-          ) : (
-            <UserRound className="w-5 h-5" />
-          )}
-        </button>
+        <div className="pointer-events-auto shrink-0 flex flex-col items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIsProfileModalOpen(true)}
+            className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-[#F6C853] shadow-[0_4px_12px_rgba(0,0,0,0.10)] flex items-center justify-center transition hover:scale-105 active:scale-95"
+            aria-label={
+              isLoggedIn
+                ? profile?.name
+                  ? `${profile.name} のプロフィール設定`
+                  : "プロフィール設定"
+                : "ゲスト（ログイン）"
+            }
+            title={
+              isLoggedIn
+                ? profile?.name
+                  ? `${profile.name} のプロフィール設定`
+                  : "プロフィール設定"
+                : "ゲスト（ログイン）"
+            }
+          >
+            <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+              {isLoggedIn ? (
+                profile?.icon_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={profile.icon_url}
+                    alt={profile.name || "ユーザーアイコン"}
+                    className="w-full h-full object-cover"
+                  />
+                ) : profile?.name?.trim() ? (
+                  <span className="text-base font-extrabold text-[#F58220]">
+                    {profile.name.trim()[0].toUpperCase()}
+                  </span>
+                ) : (
+                  <User className="w-6 h-6 text-[#F7C143]" />
+                )
+              ) : (
+                <UserRound className="w-6 h-6 text-zinc-400" />
+              )}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-[#F6C853] shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-[#F7C143] flex items-center justify-center transition hover:scale-105 active:scale-95"
+            aria-label="通知"
+            title="通知"
+          >
+            <NotificationBellIcon className="w-7 h-7 sm:w-8 sm:h-8" />
+            <span
+              className="absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-[#F58220]"
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-[#F6C853] shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-[#F7C143] flex items-center justify-center transition hover:scale-105 active:scale-95"
+            aria-label="設定"
+            title="設定"
+          >
+            <SettingsGearIcon className="w-7 h-7 sm:w-8 sm:h-8" />
+          </button>
+        </div>
       </header>
 
       <GroupSwitcher
@@ -882,7 +909,7 @@ export function FieldworkApp({
               );
             }
           }}
-          className="fixed bottom-24 right-5 z-30 flex items-center justify-center w-12 h-12 rounded-full shadow-lg border backdrop-blur-md active:scale-95 transition bg-white/95 text-zinc-700 border-zinc-200/80 hover:bg-white"
+          className="fixed bottom-[102px] sm:bottom-[106px] right-[30px] sm:right-[32px] z-30 flex items-center justify-center w-11 h-11 rounded-full shadow-[0_4px_12px_rgba(0,0,0,0.12)] border border-black/[0.06] backdrop-blur-sm active:scale-95 transition bg-white/95 text-zinc-700 hover:bg-white"
           title="現在地へ移動・追従"
           aria-label="現在地へ移動・追従"
         >
@@ -893,11 +920,17 @@ export function FieldworkApp({
       <button
         type="button"
         onClick={handleOpenPostModal}
-        className="fixed bottom-6 right-5 z-30 flex items-center gap-2 px-5 py-4 rounded-full bg-orange-500 text-white font-extrabold text-sm shadow-xl shadow-orange-500/40 hover:bg-orange-600 active:scale-95 transition ring-4 ring-white/80"
+        className="fixed bottom-6 right-5 z-30 w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-[#F38B1C] shadow-[0_4px_14px_rgba(0,0,0,0.14)] text-[#F58220] flex items-center justify-center transition hover:scale-105 active:scale-95"
         aria-label="新しい気づきを撮影して投稿"
+        title="気づきを撮影"
       >
-        <Camera className="w-5 h-5 stroke-[2.4]" />
-        <span>気づきを投稿</span>
+        <CaptureExclamationIcon className="w-7 h-10 sm:w-8 sm:h-11" />
+        <span
+          className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border-[1.5px] border-[#F38B1C] text-[#F38B1C] flex items-center justify-center shadow-xs"
+          aria-hidden="true"
+        >
+          <CapturePlusIcon className="w-3.5 h-3.5" />
+        </span>
       </button>
 
       <ProfileModal
