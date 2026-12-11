@@ -1,7 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { OnboardingLogoSvg } from "@/components/OnboardingLogoSvg";
 import {
   ONBOARDING_SEEN_KEY,
   hasFlagInLocalStorage,
@@ -10,7 +10,7 @@ import {
 } from "@/lib/onboarding";
 
 /** ロゴの登場アニメーション + 表示維持の時間(ms)。この後フェードアウトを開始する */
-const DISPLAY_MS = 2200;
+const DISPLAY_MS = 2900;
 
 /** フェードアウトアニメーションの長さ(ms) */
 const FADE_OUT_MS = 600;
@@ -77,15 +77,7 @@ export function OnboardingScreen({ initialVisible }: OnboardingScreenProps) {
       style={{ transitionDuration: `${FADE_OUT_MS}ms` }}
     >
       <div className="onboarding-logo-in">
-        <Image
-          src="/onbording_logo.svg"
-          alt="タイトルロゴ"
-          width={149}
-          height={71}
-          priority
-          className="h-auto w-[min(72vw,360px)] select-none"
-          draggable={false}
-        />
+        <OnboardingLogoSvg className="h-auto w-[min(72vw,360px)] select-none" />
       </div>
     </div>
   );
