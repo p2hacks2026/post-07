@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ONBOARDING_SEEN_KEY } from "@/lib/onboarding";
-
-/** Cookie の有効期限（1年） */
-const ONBOARDING_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+import {
+  ONBOARDING_SEEN_KEY,
+  hasFlagInLocalStorage,
+  setFlagCookie,
+  setFlagLocalStorage,
+} from "@/lib/onboarding";
 
 /** ロゴの登場アニメーション + 表示維持の時間(ms)。この後フェードアウトを開始する */
 const DISPLAY_MS = 2200;
@@ -13,30 +15,10 @@ const DISPLAY_MS = 2200;
 /** フェードアウトアニメーションの長さ(ms) */
 const FADE_OUT_MS = 600;
 
-function setSeenCookie() {
-  try {
-    const secure = window.location.protocol === "https:" ? "; Secure" : "";
-    document.cookie = `${ONBOARDING_SEEN_KEY}=1; Path=/; Max-Age=${ONBOARDING_COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
-  } catch {
-    // Cookie が使えない環境では無視
-  }
-}
-
-function setSeenLocalStorage() {
-  try {
-    window.localStorage.setItem(ONBOARDING_SEEN_KEY, "1");
-  } catch {
-    // プライベートモード等で localStorage が使えない場合は無視
-  }
-}
-
-function hasSeenOnboardingInLocalStorage(): boolean {
-  try {
-    return window.localStorage.getItem(ONBOARDING_SEEN_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
+const setSeenCookie = () => setFlagCookie(ONBOARDING_SEEN_KEY);
+const setSeenLocalStorage = () => setFlagLocalStorage(ONBOARDING_SEEN_KEY);
+const hasSeenOnboardingInLocalStorage = () =>
+  hasFlagInLocalStorage(ONBOARDING_SEEN_KEY);
 
 interface OnboardingScreenProps {
   /** サーバー側で Cookie を見て「未表示」と判定された場合のみ true */
