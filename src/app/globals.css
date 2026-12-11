@@ -19,6 +19,90 @@ body {
   overscroll-behavior: none;
 }
 
+/* Onboarding logo animations */
+@keyframes onboarding-logo-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes onboarding-bang-grow-sm {
+  0% {
+    opacity: 0;
+    transform: translateY(13px) scaleX(0.84) scaleY(0.25);
+  }
+  15% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(-1.4px) scaleX(0.93) scaleY(1.1);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(0.3px) scaleX(1.04) scaleY(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes onboarding-bang-grow-lg {
+  0% {
+    opacity: 0;
+    transform: translateY(42px) scaleX(0.84) scaleY(0.22);
+  }
+  12% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-3.2px) scaleX(0.92) scaleY(1.09);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(0.8px) scaleX(1.04) scaleY(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+}
+
+.onboarding-logo-in {
+  animation: onboarding-logo-pop 550ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+.onboarding-bang-1 {
+  transform-box: view-box;
+  animation: onboarding-bang-grow-sm 480ms cubic-bezier(0.22, 1, 0.36, 1) 650ms both;
+}
+
+.onboarding-bang-2 {
+  transform-box: view-box;
+  animation: onboarding-bang-grow-sm 480ms cubic-bezier(0.22, 1, 0.36, 1) 1020ms both;
+}
+
+.onboarding-bang-big {
+  transform-box: view-box;
+  animation: onboarding-bang-grow-lg 600ms cubic-bezier(0.22, 1, 0.36, 1) 1480ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-logo-in,
+  .onboarding-bang-1,
+  .onboarding-bang-2,
+  .onboarding-bang-big {
+    animation: none;
+  }
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
