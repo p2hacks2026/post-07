@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { Loader2, LogIn } from "lucide-react";
+import Image from "next/image";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Check, Loader2, LogIn } from "lucide-react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
   NOTICE_AGREED_KEY,
@@ -15,7 +16,10 @@ const NOTICE_ITEMS = [
   "全体公開の投稿と位置情報は、ゲストを含む誰でも地図上で閲覧できます。",
   "人の顔、ナンバープレート、自宅周辺など個人や場所が特定されるものは投稿しないでください。",
   "取得した位置情報は、アプリ内の地図表示のみに使用します。",
-];
+] as const;
+
+const ACTION_BUTTON_BASE_CLASS =
+  "flex w-44 items-center justify-center rounded-2xl text-sm font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100";
 
 function markNoticeAgreed() {
   setFlagCookie(NOTICE_AGREED_KEY);
@@ -42,6 +46,13 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
     hasAgreedInLocalStorage,
     () => false,
   );
+
+  // localStorage にだけ同意記録が残っている場合は Cookie を復元する
+  useEffect(() => {
+    if (initialVisible && agreedInLocalStorage) {
+      setFlagCookie(NOTICE_AGREED_KEY);
+    }
+  }, [initialVisible, agreedInLocalStorage]);
 
   if (!initialVisible || closed || (agreedInLocalStorage && !isRedirecting)) {
     return null;
@@ -83,39 +94,65 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="before-start-title"
-        className="max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-white text-zinc-900 shadow-2xl"
+        className="max-h-full w-full max-w-[300px] max-h-[500px] overflow-y-auto rounded-3xl bg-white text-zinc-900 shadow-2xl"
       >
-        <div className="border-b border-zinc-100 px-5 py-4">
-          <h2 id="before-start-title" className="text-base font-bold">
-            始める前に
-          </h2>
+        <div className="flex justify-center px-5 pt-6 pb-2">
+          <Image
+            src="/onbording_logo.svg"
+            alt="誰かの！があなたの！に !ROUTE"
+            width={149}
+            height={71}
+            priority
+            draggable={false}
+            className="h-auto w-40 select-none"
+          />
         </div>
+        <div className="px-[22px]">
+          <div className="border-b border-zinc-100 pt-[25px] text-[#FF8500]">
+            <h2 id="before-start-title" className="text-xl font-bold">
+              はじめる前に
+            </h2>
+          </div>
 
-        <div className="space-y-5 p-5">
-          <ul className="space-y-3">
-            {NOTICE_ITEMS.map((item) => (
-              <li
-                key={item}
-                className="flex gap-2.5 text-sm leading-relaxed text-zinc-700"
+          <div className="py-1.5">
+            <ul className="space-y-1.5">
+              {NOTICE_ITEMS.map((item) => (
+                <li
+                  key={item}
+                  className="flex gap-1.5 text-[13px] font-medium leading-[1.5] text-zinc-700"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full bg-black"
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+
+            <label className="flex cursor-pointer items-center select-none">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(e) => setChecked(e.target.checked)}
+                className="peer sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className="mr-2 flex h-3.75 w-3.75 shrink-0 items-center justify-center rounded border-1 border-[#FF8500] bg-transparent transition peer-focus-visible:ring-2 peer-focus-visible:ring-[#FF8500]/40 peer-focus-visible:ring-offset-1"
               >
-                <span
-                  aria-hidden="true"
-                  className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF8500]"
-                />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-
-          <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 select-none">
-            <input
-              type="checkbox"
-              checked={checked}
-              onChange={(e) => setChecked(e.target.checked)}
-              className="h-5 w-5 shrink-0 accent-[#FF8500]"
-            />
-            <span className="text-sm font-semibold">上記の内容を確認しました</span>
-          </label>
+                {checked && (
+                  <Check
+                    className="h-3.5 w-3.5 text-[#FF8500]"
+                    strokeWidth={3}
+                  />
+                )}
+              </span>
+              <span className="text-[11px] font-medium">
+                上記の内容を確認しました
+              </span>
+            </label>
+          </div>
 
           {errorMsg && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
@@ -123,12 +160,12 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
             </div>
           )}
 
-          <div className="space-y-2.5">
+          <div className="flex flex-col items-center gap-3 py-6">
             <button
               type="button"
               onClick={handleGoogleLogin}
               disabled={!checked || isRedirecting}
-              className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-zinc-900 px-4 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-zinc-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
+              className={`${ACTION_BUTTON_BASE_CLASS} gap-2.5 bg-[#FF8500] px-[14px] py-[9px] text-white shadow-md hover:bg-[#e67800]`}
             >
               {isRedirecting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -142,12 +179,12 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
               type="button"
               onClick={handleGuest}
               disabled={!checked || isRedirecting}
-              className="w-full rounded-2xl border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
+              className={`${ACTION_BUTTON_BASE_CLASS} border border-[#FF8500] bg-white px-4 py-3 text-[#FF8500] hover:bg-zinc-50`}
             >
               ログインせずに見る
             </button>
 
-            <p className="pt-1 text-center text-xs text-zinc-500">
+            <p className="text-center text-[10px] text-zinc-500">
               ゲストは全世界公開の「！」を閲覧のみできます
             </p>
           </div>

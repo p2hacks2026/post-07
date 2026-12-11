@@ -1,7 +1,7 @@
 /** 一度オンボーディング（ロゴアニメーション）を見たかどうかを記録するキー（Cookie / localStorage 共通） */
 export const ONBOARDING_SEEN_KEY = "fw_onboarding_seen";
 
-/** 「始める前に」の注意事項に同意したかどうかを記録するキー（Cookie / localStorage 共通） */
+/** 「はじめる前に」の注意事項に同意したかどうかを記録するキー（Cookie / localStorage 共通） */
 export const NOTICE_AGREED_KEY = "fw_notice_agreed";
 
 /** Cookie の有効期限（1年） */

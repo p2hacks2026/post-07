@@ -19,6 +19,7 @@ body {
   overscroll-behavior: none;
 }
 
+/* Onboarding logo animations */
 @keyframes onboarding-logo-pop {
   0% {
     opacity: 0;
