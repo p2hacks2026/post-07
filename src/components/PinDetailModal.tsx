@@ -1,23 +1,17 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  Box,
-  Calendar,
   ChevronLeft,
   ChevronRight,
   Globe,
-  Hash,
-  Image as ImageIcon,
-  Layers,
   Lock,
-  MapPin,
-  Rotate3d,
   Trash2,
   Users,
   X,
 } from "lucide-react";
 import { PinDetail3DViewer } from "@/components/PinDetail3DViewer";
+import { getDailyTopic } from "@/lib/daily-topics";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 
 interface PinDetailModalProps {
@@ -26,49 +20,88 @@ interface PinDetailModalProps {
   groupNameById: Record<string, string>;
   onClose: () => void;
   onDeletePin: (pin: PinWithProfile) => Promise<void>;
-  onSelectTag?: (tag: string) => void;
 }
 
-export function PinDetailModal({
+function formatPinDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}/${m}/${d}`;
+}
+
+function getTopicForPin(createdAt: string): string {
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) {
+    return getDailyTopic();
+  }
+  return getDailyTopic(date);
+}
+
+interface PinDetailModalContentProps {
+  clusterNode: ClusterNodeItem;
+  currentUserId: string | null;
+  groupNameById: Record<string, string>;
+  onClose: () => void;
+  onDeletePin: (pin: PinWithProfile) => Promise<void>;
+}
+
+function PinDetailModalContent({
   clusterNode,
   currentUserId,
   groupNameById,
   onClose,
   onDeletePin,
-  onSelectTag,
-}: PinDetailModalProps) {
+}: PinDetailModalContentProps) {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [viewMode, setViewMode] = useState<"3d" | "image">("3d");
+  const [isExpanded, setIsExpanded] = useState(false);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const backdropPointerDownRef = useRef(false);
 
-  if (!clusterNode || clusterNode.pins.length === 0) return null;
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
 
   const pins = clusterNode.pins;
   const safeIndex = Math.min(activeIndex, pins.length - 1);
   const currentPin = pins[safeIndex];
+  const hasMultiplePins = pins.length > 1;
   const isOwner = Boolean(
     currentUserId && currentPin.user_id === currentUserId
   );
 
+  const pinTopic = getTopicForPin(currentPin.created_at);
+  const authorName = currentPin.profiles?.name || "フィールドワーカー";
+  const formattedDate = formatPinDate(currentPin.created_at);
+
   const goPrev = () => {
     setConfirmDeleteId(null);
+    setIsExpanded(false);
     setActiveIndex((prev) => (prev > 0 ? prev - 1 : pins.length - 1));
   };
 
   const goNext = () => {
     setConfirmDeleteId(null);
+    setIsExpanded(false);
     setActiveIndex((prev) => (prev < pins.length - 1 ? prev + 1 : 0));
   };
 
-  const handleTouchStart = (e: React.TouchEvent) => {
+  const handleCardTouchStart = (e: React.TouchEvent) => {
+    if (!hasMultiplePins) return;
     setTouchStartX(e.touches[0].clientX);
   };
 
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX === null || pins.length <= 1) return;
+  const handleCardTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX === null || !hasMultiplePins) return;
     const deltaX = e.changedTouches[0].clientX - touchStartX;
     if (deltaX > 45) goPrev();
     else if (deltaX < -45) goNext();
@@ -80,6 +113,7 @@ export function PinDetailModal({
     try {
       await onDeletePin(currentPin);
       setConfirmDeleteId(null);
+      setIsExpanded(false);
       if (pins.length <= 1) onClose();
       else setActiveIndex(0);
     } finally {
@@ -87,196 +121,207 @@ export function PinDetailModal({
     }
   };
 
-  const formattedDate = new Date(currentPin.created_at).toLocaleString(
-    "ja-JP",
-    {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
+  const handleBackdropPointerDown = (e: React.PointerEvent) => {
+    const target = e.target as HTMLElement | null;
+    backdropPointerDownRef.current = Boolean(
+      target && target.dataset.detailBackdrop === "true"
+    );
+  };
+
+  const handleBackdropClick = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (
+      backdropPointerDownRef.current &&
+      target &&
+      target.dataset.detailBackdrop === "true"
+    ) {
+      onClose();
     }
-  );
+    backdropPointerDownRef.current = false;
+  };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-5"
-      onPointerDown={(e) => {
-        backdropPointerDownRef.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        if (backdropPointerDownRef.current && e.target === e.currentTarget) {
-          onClose();
-        }
-        backdropPointerDownRef.current = false;
-      }}
+      data-detail-backdrop="true"
+      className="fixed inset-0 z-50 bg-[#FF8A14]/88 text-white flex flex-col overflow-hidden select-none"
+      role="dialog"
+      aria-modal="true"
+      aria-label="投稿の詳細"
+      onPointerDown={handleBackdropPointerDown}
+      onClick={handleBackdropClick}
     >
-      <div
-        className="relative w-full max-w-lg rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
-        onClick={(e) => e.stopPropagation()}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
+      {/* 右上 閉じるボタン */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+        }}
+        className="fixed top-4 right-4 sm:top-5 sm:right-5 z-20 w-11 h-11 sm:w-12 sm:h-12 rounded-full border-[1.75px] border-white/95 bg-transparent text-white flex items-center justify-center hover:bg-white/15 active:scale-95 transition"
+        aria-label="詳細を閉じる"
+        title="閉じる"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 bg-zinc-50/80">
-          <div className="flex items-center gap-2">
-            {pins.length > 1 ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-600 text-white">
-                <Layers className="w-3.5 h-3.5" />
-                <span>
-                  重なりピン ({safeIndex + 1} / {pins.length})
-                </span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-orange-500 text-white">
-                <MapPin className="w-3.5 h-3.5" />
-                <span>気づきピン</span>
-              </span>
-            )}
-            {pins.length > 1 && (
-              <span className="text-[11px] text-zinc-500">
-                左右スワイプで切替
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full bg-zinc-200/70 hover:bg-zinc-300 text-zinc-700"
-          >
-            <X className="w-5 h-5" />
-          </button>
+        <X className="w-6 h-6 stroke-[2]" />
+      </button>
+
+      {/* メイン縦レイアウト */}
+      <div
+        data-detail-backdrop="true"
+        className="w-full max-w-[440px] mx-auto flex-1 min-h-0 flex flex-col px-5 pt-[max(4.5rem,calc(env(safe-area-inset-top)+3.5rem))] pb-[max(1.75rem,calc(env(safe-area-inset-bottom)+1rem))]"
+      >
+        {/* お題 */}
+        <div
+          data-detail-backdrop="true"
+          className="shrink-0 px-3 mb-2 text-left"
+        >
+          <p className="pointer-events-none text-[11px] sm:text-xs font-bold text-white/90 leading-tight">
+            お題
+          </p>
+          <h2 className="pointer-events-none mt-0.5 text-[15px] sm:text-base font-extrabold text-white leading-snug break-words drop-shadow-[0_1px_2px_rgba(160,60,0,0.18)]">
+            {pinTopic}
+          </h2>
         </div>
 
+        {/* 中央：3D「！」ビューア＋重なりピン時の左右切替 */}
         <div
-          className="relative bg-gradient-to-b from-zinc-900 via-zinc-950 to-zinc-900 flex items-center justify-center h-[48vh] min-h-[300px] max-h-[440px] w-full overflow-hidden"
-          onTouchStart={(e) => {
-            if (viewMode === "3d") e.stopPropagation();
-          }}
-          onTouchEnd={(e) => {
-            if (viewMode === "3d") e.stopPropagation();
-          }}
+          data-detail-backdrop="true"
+          className="relative flex-1 min-h-[240px] w-full flex items-center justify-center my-1"
         >
-          {viewMode === "3d" ? (
-            <PinDetail3DViewer pin={currentPin} />
-          ) : currentPin.image_url ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={currentPin.image_url}
-              alt={currentPin.caption || "気づき画像"}
-              className="w-full h-full object-contain select-none"
-            />
-          ) : (
-            <div className="flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
-              <ImageIcon className="w-8 h-8 opacity-60" />
-              <span>写真を読み込めませんでした</span>
-            </div>
-          )}
-
-          {viewMode === "3d" && (
-            <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 text-white/90 text-[11px] font-medium backdrop-blur-xs">
-              <Rotate3d className="w-3.5 h-3.5 text-orange-400" />
-              <span>スワイプで3D回転</span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() =>
-              setViewMode((prev) => (prev === "3d" ? "image" : "3d"))
-            }
-            className="absolute top-3 right-3 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white text-xs font-semibold backdrop-blur-xs shadow-md transition"
-            title={viewMode === "3d" ? "元の写真を表示" : "3Dモデルを表示"}
+          <div
+            className="w-full h-full max-h-[410px]"
+            onClick={(e) => e.stopPropagation()}
           >
-            {viewMode === "3d" ? (
-              <>
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>写真</span>
-              </>
-            ) : (
-              <>
-                <Box className="w-3.5 h-3.5" />
-                <span>3D</span>
-              </>
-            )}
-          </button>
+            <PinDetail3DViewer
+              pin={currentPin}
+              isExpanded={isExpanded}
+              onToggleExpanded={() => setIsExpanded((prev) => !prev)}
+            />
+          </div>
 
-          {pins.length > 1 && (
+          {hasMultiplePins && (
             <>
               <button
                 type="button"
-                onClick={goPrev}
-                className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/60 text-white hover:bg-black/80 shadow-lg"
-                aria-label="前の気づき"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goPrev();
+                }}
+                className="absolute -left-2 sm:-left-3 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full flex items-center justify-center text-white/95 hover:bg-white/15 active:scale-90 transition"
+                aria-label="前の投稿"
+                title="前の投稿"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-8 h-8 stroke-[2.5] drop-shadow-[0_1px_3px_rgba(150,55,0,0.3)]" />
               </button>
               <button
                 type="button"
-                onClick={goNext}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/60 text-white hover:bg-black/80 shadow-lg"
-                aria-label="次の気づき"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goNext();
+                }}
+                className="absolute -right-2 sm:-right-3 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full flex items-center justify-center text-white/95 hover:bg-white/15 active:scale-90 transition"
+                aria-label="次の投稿"
+                title="次の投稿"
               >
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="w-8 h-8 stroke-[2.5] drop-shadow-[0_1px_3px_rgba(150,55,0,0.3)]" />
               </button>
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50">
-                {pins.map((p, idx) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setActiveIndex(idx)}
-                    className={`h-2 rounded-full transition-all ${
-                      idx === safeIndex ? "w-5 bg-white" : "w-2 bg-white/50"
-                    }`}
-                  />
-                ))}
-              </div>
             </>
           )}
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-full overflow-hidden bg-orange-100 border border-orange-300 flex items-center justify-center shrink-0">
-                {currentPin.profiles?.icon_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={currentPin.profiles.icon_url}
-                    alt={currentPin.profiles.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-sm font-bold text-orange-600">
-                    {(currentPin.profiles?.name?.[0] || "U").toUpperCase()}
+        {/* 重なりピン時のページインジケータ */}
+        {hasMultiplePins && (
+          <div
+            data-detail-backdrop="true"
+            className="shrink-0 flex items-center justify-center gap-1.5 mb-2.5"
+          >
+            {pins.map((p, idx) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setConfirmDeleteId(null);
+                  setIsExpanded(false);
+                  setActiveIndex(idx);
+                }}
+                className={`h-1.5 rounded-full transition-all ${
+                  idx === safeIndex
+                    ? "w-5 bg-white"
+                    : "w-1.5 bg-white/45 hover:bg-white/70"
+                }`}
+                aria-label={`${idx + 1}件目の投稿を表示`}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* 下部：白いノート罫線付きMEMOカード */}
+        <div
+          className="shrink-0 rounded-[28px] bg-white text-zinc-900 shadow-[0_10px_30px_rgba(160,60,0,0.2)] px-6 pt-5 pb-4"
+          onClick={(e) => e.stopPropagation()}
+          onTouchStart={handleCardTouchStart}
+          onTouchEnd={handleCardTouchEnd}
+        >
+          {/* カード上部：MEMO ＋ 投稿者・日付 */}
+          <div className="flex items-baseline justify-between gap-3 pb-1.5 border-b border-zinc-400/80">
+            <span className="text-sm font-black tracking-wide text-[#F58220] shrink-0">
+              MEMO
+            </span>
+            <p className="text-[11px] sm:text-xs font-bold text-zinc-800 truncate tabular-nums">
+              <span>{authorName}</span>
+              {formattedDate && <span className="ml-1.5">{formattedDate}</span>}
+            </p>
+          </div>
+
+          {/* ノート罫線付きメモ本文（空でも常に罫線を表示） */}
+          <div className="memo-ruled-detail min-h-[6.45rem] max-h-[8.6rem] overflow-y-auto share-list-scrollbar text-[13px] sm:text-sm text-zinc-800 whitespace-pre-wrap break-words select-text">
+            {currentPin.caption || ""}
+          </div>
+
+          {/* 下部：公開範囲・グループ名（左）＋ 削除ボタン（右下） */}
+          <div className="mt-3 flex items-end justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              {currentPin.is_public && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-[#E06A00] border border-orange-200/90">
+                  <Globe className="w-3 h-3 shrink-0" />
+                  <span>全体</span>
+                </span>
+              )}
+              {currentPin.group_ids.map((gid) => (
+                <span
+                  key={gid}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/90"
+                >
+                  <Users className="w-3 h-3 shrink-0" />
+                  <span className="max-w-[140px] truncate">
+                    {groupNameById[gid] ?? "グループ"}
                   </span>
-                )}
-              </div>
-              <div>
-                <p className="text-sm font-bold text-zinc-900">
-                  {currentPin.profiles?.name || "フィールドワーカー"}
-                </p>
-                <p className="flex items-center gap-1 text-xs text-zinc-500">
-                  <Calendar className="w-3 h-3" />
-                  <span>{formattedDate}</span>
-                </p>
-              </div>
+                </span>
+              ))}
+              {!currentPin.is_public && currentPin.group_ids.length === 0 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/90">
+                  <Lock className="w-3 h-3 shrink-0" />
+                  <span>自分のみ</span>
+                </span>
+              )}
             </div>
 
             {isOwner && (
-              <div>
+              <div className="shrink-0">
                 {confirmDeleteId === currentPin.id ? (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       disabled={isDeleting}
                       onClick={handleExecuteDelete}
-                      className="px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-50"
+                      className="px-2.5 py-1 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-50 transition"
                     >
                       {isDeleting ? "削除中..." : "削除する"}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="px-2.5 py-1.5 rounded-xl bg-zinc-100 text-zinc-600 text-xs font-semibold"
+                      className="px-2 py-1 rounded-xl bg-zinc-100 text-zinc-600 text-xs font-semibold hover:bg-zinc-200 transition"
                     >
                       戻る
                     </button>
@@ -285,7 +330,8 @@ export function PinDetailModal({
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(currentPin.id)}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 active:scale-95 transition"
+                    aria-label="この投稿を削除"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>削除</span>
@@ -294,69 +340,29 @@ export function PinDetailModal({
               </div>
             )}
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {currentPin.is_public && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
-                <Globe className="w-3 h-3" />
-                <span>全体</span>
-              </span>
-            )}
-            {currentPin.group_ids.map((gid) => (
-              <span
-                key={gid}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
-              >
-                <Users className="w-3 h-3 shrink-0" />
-                <span className="max-w-[160px] truncate">
-                  {groupNameById[gid] ?? "グループ"}
-                </span>
-              </span>
-            ))}
-            {!currentPin.is_public && currentPin.group_ids.length === 0 && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <Lock className="w-3 h-3" />
-                <span>自分のみ</span>
-              </span>
-            )}
-          </div>
-
-          {currentPin.caption && (
-            <p className="text-sm text-zinc-800 leading-relaxed whitespace-pre-wrap bg-zinc-50 p-3.5 rounded-2xl border border-zinc-100">
-              {currentPin.caption}
-            </p>
-          )}
-
-          {currentPin.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {currentPin.tags.map((tag) =>
-                onSelectTag ? (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => {
-                      onSelectTag(tag);
-                      onClose();
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-                  >
-                    <Hash className="w-3 h-3" />
-                    <span>{tag}</span>
-                  </button>
-                ) : (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700"
-                  >
-                    <Hash className="w-3 h-3" />
-                    <span>{tag}</span>
-                  </span>
-                ),
-              )}
-            </div>
-          )}
         </div>
       </div>
     </div>
+  );
+}
+
+export function PinDetailModal({
+  clusterNode,
+  currentUserId,
+  groupNameById,
+  onClose,
+  onDeletePin,
+}: PinDetailModalProps) {
+  if (!clusterNode || clusterNode.pins.length === 0) return null;
+
+  return (
+    <PinDetailModalContent
+      key={clusterNode.clusterId}
+      clusterNode={clusterNode}
+      currentUserId={currentUserId}
+      groupNameById={groupNameById}
+      onClose={onClose}
+      onDeletePin={onDeletePin}
+    />
   );
 }

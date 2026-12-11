@@ -145,6 +145,18 @@ body {
   );
 }
 
+.memo-ruled-detail {
+  line-height: 2.15rem;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(2.15rem - 1px),
+    #a1a1aa calc(2.15rem - 1px),
+    #a1a1aa 2.15rem
+  );
+  background-attachment: local;
+}
+
 .share-list-scrollbar::-webkit-scrollbar {
   width: 5px;
 }
