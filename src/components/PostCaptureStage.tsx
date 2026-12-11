@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, X } from "lucide-react";
+import { X } from "lucide-react";
 import { ExclamationPin3DCanvas } from "@/components/ExclamationPin3DCanvas";
 
 export interface PostCaptureStageProps {
@@ -13,7 +13,9 @@ export interface PostCaptureStageProps {
   onProceedToMemo: () => void;
 }
 
+const AUTO_ROAD_DELAY_MS = 300;
 const ROAD_TAP_ENABLE_DELAY_MS = 180;
+const ROAD_DRAW_FALLBACK_MS = 3650;
 
 interface RoadGeometry {
   width: number;
@@ -30,45 +32,73 @@ interface RoadGeometry {
 function buildRoadGeometry(
   width: number,
   height: number,
-  avatarAnchorY: number | null
+  avatarBottomY: number | null
 ): RoadGeometry {
   const w = Math.max(width, 280);
   const h = Math.max(height, 400);
 
-  const strokeWidth = Math.max(38, Math.min(58, Math.min(w, h) * 0.11));
-  const pad = strokeWidth * 0.9;
+  const strokeWidth = Math.max(36, Math.min(56, Math.min(w, h) * 0.115));
+  const pad = strokeWidth * 1.15;
 
-  // 左カーブ入口・右カーブ出口のX座標（左下寄りのS字）
+  // 「！」の丸アイコン（球体）の底辺が道の上に乗るように、球体下端の少し下を道の中心に合わせる
+  const targetRoadY =
+    avatarBottomY !== null
+      ? Math.max(h * 0.52, Math.min(h * 0.8, avatarBottomY + strokeWidth * 0.08))
+      : h * 0.73;
+
+  // 右端から入り、画面左下角に道路の下縁が沿うように抜ける
   const edgeStartX = w;
   const edgeEndX = 0;
-  const p1x = w * 0.3;
-  const p2x = w * 0.25;
+  const edgeEndY = h - strokeWidth * 0.34;
 
-  // 画面中央 (x = 0.5w) が入口直線のどこを通るか（tMid = 0.5 / 0.7）
+  // S字の横方向アンカー（コンパクトな折り返し比率を画面幅に合わせて維持）
+  const sSpanX = Math.max(
+    strokeWidth * 1.35,
+    Math.min(w * 0.16, strokeWidth * 1.75)
+  );
+  const leftCurveX = Math.max(
+    strokeWidth * 1.45,
+    Math.min(w * 0.27, w * 0.5 - sSpanX * 1.25)
+  );
+  const p1x = leftCurveX + strokeWidth * 0.42;
+  const p2x = leftCurveX + sSpanX * 0.58;
+
+  // 画面中央 (x = 0.5w) が入口直線のどこを通るか
   const tMid = (w * 0.5 - edgeStartX) / (p1x - edgeStartX);
+  const availFromMid = Math.max(strokeWidth * 2.6, edgeEndY - targetRoadY);
 
-  // 「！」の丸アイコン（球体）の真下に道路の中心が来るように高さを合わせる
-  const targetRoadY =
-    avatarAnchorY !== null
-      ? Math.max(h * 0.52, Math.min(h * 0.78, avatarAnchorY))
-      : h * 0.71;
+  // 入口直線の傾きを決め、x = 0.5w で必ず targetRoadY を通す
+  const desiredSlope = Math.min(
+    0.47,
+    Math.max(0.22, (availFromMid * 0.46) / Math.max(1, w * 0.5))
+  );
+  const rawSlopeDy = desiredSlope * (edgeStartX - p1x);
+  const maxUpperRise = targetRoadY - h * 0.26;
+  const maxSlopeDyByTop = maxUpperRise / Math.max(0.2, tMid);
+  const maxSlopeDyByBottom =
+    (availFromMid * 0.34) / Math.max(0.15, 1 - tMid);
+  const slopeDy = Math.max(
+    h * 0.1,
+    Math.min(rawSlopeDy, maxSlopeDyByTop, maxSlopeDyByBottom)
+  );
 
-  // 右端→左カーブ入口までの斜め落差を決め、x=0.5w で必ず targetRoadY を通す
-  const slopeDy = Math.min(h * 0.16, Math.max(h * 0.1, (h * 0.92 - targetRoadY) * 0.52));
   const edgeStartY = targetRoadY - slopeDy * tMid;
   const p1y = targetRoadY + slopeDy * (1 - tMid);
 
-  // 左下の終点（左端・画面最下部の角付近）
-  const edgeEndY = h * 0.97;
+  // 出口直線を入口とほぼ平行（わずかに緩やか）にして左下角へ自然に沿わせる
+  const upperSlope = slopeDy / Math.max(1, edgeStartX - p1x);
+  const lowerSlope = upperSlope * 0.92;
+  const idealP2y = edgeEndY - lowerSlope * p2x;
 
-  // S字の内側にオレンジの隙間がくっきり出る縦ピッチ（画面下端までに収める）
-  const availableDy = Math.max(strokeWidth * 1.7, h * 0.93 - p1y);
-  const segDy = Math.min(
-    availableDy / 2,
-    Math.max(h * 0.082, strokeWidth * 1.25)
+  // S字の縦ピッチはコンパクトに保ち、外側が丸く内側がくっきり折り返す形状にする
+  const minP2y = p1y + strokeWidth * 1.55;
+  const maxP2y = Math.min(
+    edgeEndY - strokeWidth * 0.55,
+    p1y + strokeWidth * 2.35
   );
-  const midY = p1y + segDy;
-  const p2y = midY + segDy;
+  const p2y = Math.max(minP2y, Math.min(maxP2y, idealP2y));
+  const sHeight = p2y - p1y;
+  const midY = p1y + sHeight * 0.5;
 
   // 入口直線の方向ベクトル（右上 → 左下）
   const dx1 = p1x - edgeStartX;
@@ -81,17 +111,6 @@ function buildRoadGeometry(
   const startX = edgeStartX - ux1 * pad;
   const startY = edgeStartY - uy1 * pad;
 
-  // S字の横の張り出し幅（スマホでは画面左端を割らず、PC横長では間延びしない上限付き）
-  const rX = Math.max(42, Math.min(w * 0.14, 112));
-  const midX = p1x + rX * 0.3;
-
-  // 左カーブ（入口直線から C1 連続で左に丸く張り出し mid へ）
-  const handle1 = rX * 1.32;
-  const cp1x = p1x + ux1 * handle1;
-  const cp1y = p1y + uy1 * handle1;
-  const cp2x = midX - rX * 1.18;
-  const cp2y = midY - segDy * 0.2;
-
   // 出口直線の方向ベクトル（右上 → 左下）
   const dx2 = edgeEndX - p2x;
   const dy2 = edgeEndY - p2y;
@@ -99,16 +118,32 @@ function buildRoadGeometry(
   const ux2 = dx2 / len2;
   const uy2 = dy2 / len2;
 
-  // 右カーブ（mid から C1 連続で右に丸く張り出し、出口直線へ C1 連続で合流）
-  const handle2 = rX * 1.3;
-  const cp3x = midX + rX * 1.18;
-  const cp3y = midY + segDy * 0.2;
-  const cp4x = p2x - ux2 * handle2;
-  const cp4y = p2y - uy2 * handle2;
-
   // 画面左端の少し外側まで同じ傾きで抜ける
   const endX = edgeEndX + ux2 * pad;
   const endY = edgeEndY + uy2 * pad;
+
+  // S字の中間点と折り返し方向（左カーブ → 右カーブ）
+  const midX = leftCurveX + sSpanX * 0.44;
+  const mdx = sSpanX;
+  const mdy = sHeight * 0.42;
+  const mlen = Math.hypot(mdx, mdy) || 1;
+  const umx = mdx / mlen;
+  const umy = mdy / mlen;
+
+  const hOut = strokeWidth * 1.15;
+  const hMid = strokeWidth * 0.85;
+
+  // 左カーブ（入口直線から C1 連続で左に丸く折り返し mid へ）
+  const cp1x = p1x + ux1 * hOut;
+  const cp1y = p1y + uy1 * hOut;
+  const cp2x = midX - umx * hMid;
+  const cp2y = midY - umy * hMid;
+
+  // 右カーブ（mid から C1 連続で右に丸く折り返し、出口直線へ C1 連続で合流）
+  const cp3x = midX + umx * hMid;
+  const cp3y = midY + umy * hMid;
+  const cp4x = p2x - ux2 * hOut;
+  const cp4y = p2y - uy2 * hOut;
 
   const fmt = (n: number) => n.toFixed(1);
   const pathD = [
@@ -140,7 +175,8 @@ export function PostCaptureStage({
   const [phase, setPhase] = useState<"fold" | "road">("fold");
   const [isFolded, setIsFolded] = useState(false);
   const [canTapToSkip, setCanTapToSkip] = useState(false);
-  const [avatarAnchorY, setAvatarAnchorY] = useState<number | null>(null);
+  const [isRoadDrawn, setIsRoadDrawn] = useState(false);
+  const [avatarBottomY, setAvatarBottomY] = useState<number | null>(null);
   const hasAdvancedRef = useRef(false);
   const onProceedRef = useRef(onProceedToMemo);
 
@@ -177,14 +213,31 @@ export function PostCaptureStage({
   };
 
   useEffect(() => {
+    if (!isFolded || phase !== "fold") return;
+
+    const autoRoadTimer = window.setTimeout(() => {
+      setPhase("road");
+    }, AUTO_ROAD_DELAY_MS);
+
+    return () => {
+      window.clearTimeout(autoRoadTimer);
+    };
+  }, [isFolded, phase]);
+
+  useEffect(() => {
     if (phase !== "road") return;
 
     const tapTimer = window.setTimeout(() => {
       setCanTapToSkip(true);
     }, ROAD_TAP_ENABLE_DELAY_MS);
 
+    const roadDoneFallbackTimer = window.setTimeout(() => {
+      setIsRoadDrawn(true);
+    }, ROAD_DRAW_FALLBACK_MS);
+
     return () => {
       window.clearTimeout(tapTimer);
+      window.clearTimeout(roadDoneFallbackTimer);
     };
   }, [phase]);
 
@@ -192,7 +245,7 @@ export function PostCaptureStage({
   const roadGeometry = buildRoadGeometry(
     stageSize.width,
     stageSize.height,
-    avatarAnchorY
+    avatarBottomY
   );
 
   return (
@@ -219,110 +272,57 @@ export function PostCaptureStage({
             height={roadGeometry.height}
             className="block w-full h-full"
           >
-            <defs>
-              <mask
-                id="road-reveal-mask"
-                maskUnits="userSpaceOnUse"
-                x="0"
-                y="0"
-                width={roadGeometry.width}
-                height={roadGeometry.height}
-              >
-                <path
-                  d={roadGeometry.pathD}
-                  fill="none"
-                  stroke="white"
-                  strokeWidth={roadGeometry.strokeWidth + 24}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  pathLength={1}
-                  className="animate-road-draw"
-                />
-              </mask>
-            </defs>
-
-            <g mask="url(#road-reveal-mask)">
-              {/* 道の落ち影（立体感） */}
-              <path
-                d={roadGeometry.pathD}
-                transform="translate(0, 5)"
-                fill="none"
-                stroke="rgba(180, 68, 0, 0.28)"
-                strokeWidth={roadGeometry.strokeWidth + 6}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {/* 路肩（明るいクリームイエローの縁） */}
-              <path
-                d={roadGeometry.pathD}
-                fill="none"
-                stroke="#FFE999"
-                strokeWidth={roadGeometry.strokeWidth + 6}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {/* 道の本体 */}
-              <path
-                d={roadGeometry.pathD}
-                fill="none"
-                stroke="#FFCB3B"
-                strokeWidth={roadGeometry.strokeWidth}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {/* 中央の白い破線（センターライン） */}
-              <path
-                d={roadGeometry.pathD}
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.9)"
-                strokeWidth={Math.max(
-                  3,
-                  Math.round(roadGeometry.strokeWidth * 0.09)
-                )}
-                strokeDasharray={`${Math.round(
-                  roadGeometry.strokeWidth * 0.34
-                )} ${Math.round(roadGeometry.strokeWidth * 0.32)}`}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </g>
+            <path
+              d={roadGeometry.pathD}
+              fill="none"
+              stroke="#FFCE4C"
+              strokeWidth={roadGeometry.strokeWidth}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              pathLength={1}
+              className="animate-road-draw"
+              onAnimationEnd={() => setIsRoadDrawn(true)}
+            />
           </svg>
         </div>
       )}
 
-      {/* 上部エリア：折りたたみ時は「←」ボタン、オレンジ時は「今日のお題」 */}
+      {/* 上部エリア：折りたたみ中も高さを固定し、白→オレンジ遷移で「！」の位置がずれないようにする */}
       <div className="relative z-20 w-full max-w-md mx-auto px-6 pt-[max(1.25rem,env(safe-area-inset-top))] shrink-0">
-        {!isRoad ? (
-          <div className="flex items-center justify-between min-h-[48px]">
+        <div className="flex items-center min-h-[48px]">
+          {isRoad && isRoadDrawn && (
             <button
               type="button"
-              onClick={onRetake}
-              className="w-11 h-11 rounded-full border-2 border-[#FF7A00] bg-white text-[#FF7A00] flex items-center justify-center hover:bg-orange-50 active:scale-95 transition"
-              aria-label="撮り直す"
-              title="撮り直す"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRetake();
+              }}
+              className="w-11 h-11 rounded-full border-2 border-white/90 bg-white/15 text-white backdrop-blur-sm flex items-center justify-center hover:bg-white/25 active:scale-95 transition animate-fade-slide-up"
+              aria-label="カメラに戻る"
+              title="カメラに戻る"
             >
-              <ArrowLeft className="w-5 h-5 stroke-[2.4]" />
+              <X className="w-5 h-5 stroke-[2.5]" />
             </button>
-            <span className="text-xs font-bold text-zinc-400 tracking-wide">
-              {isFolded ? "「！」が完成しました" : "「！」を組み立て中..."}
-            </span>
-            <div className="w-11" aria-hidden="true" />
-          </div>
-        ) : (
-          <div className="pt-10 sm:pt-14 px-4 animate-fade-slide-up">
-            <p className="text-sm font-bold text-white/95 tracking-wide">
-              今日のお題
-            </p>
-            <h2 className="mt-1.5 text-2xl sm:text-[26px] font-black text-white leading-snug break-words drop-shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
-              {dailyTopic}
-            </h2>
-          </div>
-        )}
+          )}
+        </div>
+        <div
+          className={`pt-2 sm:pt-4 px-4 ${
+            isRoad ? "animate-fade-slide-up" : "invisible pointer-events-none"
+          }`}
+          aria-hidden={!isRoad}
+        >
+          <p className="text-sm font-bold text-white/95 tracking-wide">
+            今日のお題
+          </p>
+          <h2 className="mt-1.5 text-2xl sm:text-[26px] font-black text-white leading-snug break-words drop-shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
+            {dailyTopic}
+          </h2>
+        </div>
       </div>
 
       {/* 中央：同じ3D「！」キャンバスを白→オレンジへシームレスに引き継ぎ */}
       <div className="relative z-20 flex-1 w-full max-w-md mx-auto flex items-center justify-center">
-        <div className="w-full h-full max-h-[460px]">
+        <div className="w-full h-full max-h-[min(46dvh,360px)]">
           <ExclamationPin3DCanvas
             imageUrl={imageUrl}
             avatarUrl={avatarUrl}
@@ -330,52 +330,20 @@ export function PostCaptureStage({
             mode="fold"
             forceFolded={isRoad}
             spinSpeedMultiplier={isRoad ? 1.85 : 1}
-            interactive={!isRoad}
+            interactive={false}
             onFoldComplete={() => setIsFolded(true)}
             onAvatarScreenPosition={({ y, radiusPx }) => {
-              // アバター球体の少し下を道路の中心に合わせ、道の上にアイコンが乗る配置にする
-              setAvatarAnchorY(y + radiusPx * 0.18);
+              // 球体の底辺Yを渡し、道の上にアイコンが乗る配置に合わせる
+              setAvatarBottomY(y + radiusPx);
             }}
             className="w-full h-full"
           />
         </div>
       </div>
 
-      {/* 下部エリア：折りたたみ時は「×（撮り直し）」と「✓（決定）」、オレンジ時は控えめなヒント */}
-      <div className="relative z-30 w-full max-w-md mx-auto px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-2 shrink-0 min-h-[108px] flex items-center justify-center">
-        {!isRoad ? (
-          <div className="flex items-center justify-center gap-12">
-            <button
-              type="button"
-              onClick={onRetake}
-              className="flex flex-col items-center gap-1.5 group"
-              aria-label="撮り直す"
-            >
-              <span className="w-16 h-16 rounded-full bg-white border-2 border-zinc-200 text-zinc-600 shadow-md flex items-center justify-center group-hover:border-zinc-300 group-hover:bg-zinc-50 group-active:scale-95 transition">
-                <X className="w-7 h-7 stroke-[2.5]" />
-              </span>
-              <span className="text-xs font-bold text-zinc-500">撮り直す</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPhase("road")}
-              className="flex flex-col items-center gap-1.5 group"
-              aria-label="この写真で決定する"
-            >
-              <span
-                className={`w-16 h-16 rounded-full bg-[#FF7A00] text-white shadow-lg shadow-orange-500/35 flex items-center justify-center group-hover:bg-[#ea6d00] group-active:scale-95 transition ${
-                  isFolded ? "ring-4 ring-orange-200" : ""
-                }`}
-              >
-                <Check className="w-8 h-8 stroke-[2.8]" />
-              </span>
-              <span className="text-xs font-bold text-[#FF7A00]">
-                これにする
-              </span>
-            </button>
-          </div>
-        ) : (
+      {/* 下部エリア：オレンジ時のみ「タップして次へ」を表示 */}
+      <div className="relative z-30 w-full max-w-md mx-auto px-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-2 shrink-0 min-h-[88px] flex items-center justify-center">
+        {isRoad && (
           <p className="text-xs font-bold text-white/85 tracking-wide animate-pulse">
             タップして次へ
           </p>

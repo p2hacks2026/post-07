@@ -489,7 +489,7 @@ function PostPinFlow({
             >
               <SelectionCircle selected={isMyRoomOnly} />
               <span className="text-lg font-bold text-zinc-800 truncate">
-                マイルーム
+                マイルームのみ
               </span>
             </button>
 
