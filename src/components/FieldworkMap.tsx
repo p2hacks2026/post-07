@@ -10,6 +10,25 @@ import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 const OPENFREEMAP_POSITRON_STYLE =
   "https://tiles.openfreemap.org/styles/positron";
 
+// マップの拡大・縮小の制限（環境変数で上書き可能）
+// MapLibre が扱えるズームは 0〜24 のため、不正値・範囲外の値はこの範囲に補正する
+const MAPLIBRE_ZOOM_LIMIT = { min: 0, max: 24 } as const;
+
+function parseZoomEnv(value: string | undefined, fallback: number): number {
+  const parsed = Number(value);
+  const zoom = value && Number.isFinite(parsed) ? parsed : fallback;
+  return Math.min(MAPLIBRE_ZOOM_LIMIT.max, Math.max(MAPLIBRE_ZOOM_LIMIT.min, zoom));
+}
+
+const MAP_MIN_ZOOM_RAW = parseZoomEnv(process.env.NEXT_PUBLIC_MAP_MIN_ZOOM, 12);
+const MAP_MAX_ZOOM_RAW = parseZoomEnv(process.env.NEXT_PUBLIC_MAP_MAX_ZOOM, 19);
+const MAP_MIN_ZOOM = Math.min(MAP_MIN_ZOOM_RAW, MAP_MAX_ZOOM_RAW);
+const MAP_MAX_ZOOM = Math.max(MAP_MIN_ZOOM_RAW, MAP_MAX_ZOOM_RAW);
+
+function clampZoom(zoom: number): number {
+  return Math.min(MAP_MAX_ZOOM, Math.max(MAP_MIN_ZOOM, zoom));
+}
+
 interface PinPointProps {
   pinId: string;
 }
@@ -250,7 +269,7 @@ export function FieldworkMap({
     lastCameraTargetRef.current = target;
     map.flyTo({
       center: [target.lng, target.lat],
-      zoom: Math.max(map.getZoom(), initialCenter.zoom),
+      zoom: clampZoom(Math.max(map.getZoom(), initialCenter.zoom)),
       duration: 800,
     });
   }, [recenterRequestId, initialCenter.lat, initialCenter.lng, initialCenter.zoom]);
@@ -293,7 +312,9 @@ export function FieldworkMap({
       container: containerRef.current,
       style: OPENFREEMAP_POSITRON_STYLE,
       center: [initialCenter.lng, initialCenter.lat],
-      zoom: initialCenter.zoom,
+      zoom: clampZoom(initialCenter.zoom),
+      minZoom: MAP_MIN_ZOOM,
+      maxZoom: MAP_MAX_ZOOM,
       pitch: 0,
       bearing: 0,
       maxPitch: 60,
