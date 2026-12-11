@@ -808,7 +808,7 @@ export function FieldworkApp({
           onClick={() => setIsProfileModalOpen(true)}
           className={`pointer-events-auto shrink-0 w-11 h-11 rounded-full flex items-center justify-center overflow-hidden shadow-md transition active:scale-95 ${
             isLoggedIn
-              ? "bg-orange-100 border-2 border-orange-400 ring-2 ring-white/90 hover:scale-105"
+              ? "bg-orange-100 border-2 border-orange-400 hover:scale-105"
               : "bg-white/95 backdrop-blur-md text-zinc-500 border border-zinc-300/90 hover:bg-zinc-50 hover:text-zinc-700"
           }`}
           aria-label={
@@ -916,6 +916,7 @@ export function FieldworkApp({
         onClose={() => setIsPostModalOpen(false)}
         userId={userId}
         profile={profile}
+        dailyTopic={dailyTopic}
         isSupabaseReady={supabaseReady}
         defaultCenter={userLocation ?? mapCenter}
         myGroups={myGroups}

@@ -1,22 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Check,
-  Globe,
-  Loader2,
-  Lock,
-  MapPin,
-  Navigation,
-  RotateCcw,
-  Send,
-  Users,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, X } from "lucide-react";
 import {
   CameraCaptureView,
   type CapturedPhoto,
 } from "@/components/CameraCaptureView";
+import { ExclamationPin3DCanvas } from "@/components/ExclamationPin3DCanvas";
+import { PostCaptureStage } from "@/components/PostCaptureStage";
 import { createClient } from "@/lib/supabase/client";
 import {
   PIN_IMAGES_BUCKET,
@@ -35,11 +26,29 @@ interface PostPinModalProps {
   onClose: () => void;
   userId: string | null;
   profile: ProfileRow | null;
+  dailyTopic: string;
   isSupabaseReady: boolean;
   defaultCenter: { lat: number; lng: number };
   myGroups: GroupWithRole[];
   activeScope: MapScope;
   onPinCreated: (newPin: PinWithProfile) => void;
+}
+
+type PostFlowStep = "camera" | "animate" | "memo" | "share";
+
+function SelectionCircle({ selected }: { selected: boolean }) {
+  return (
+    <span
+      className="w-7 h-7 rounded-full border-2 border-[#FF7A00] flex items-center justify-center shrink-0 transition-transform"
+      aria-hidden="true"
+    >
+      <span
+        className={`w-4 h-4 rounded-full bg-[#FF7A00] transition-transform duration-150 ${
+          selected ? "scale-100" : "scale-0"
+        }`}
+      />
+    </span>
+  );
 }
 
 export function PostPinModal(props: PostPinModalProps) {
@@ -51,38 +60,38 @@ function PostPinFlow({
   onClose,
   userId,
   profile,
+  dailyTopic,
   isSupabaseReady,
   defaultCenter,
   myGroups,
   activeScope,
   onPinCreated,
 }: PostPinModalProps) {
-  const [step, setStep] = useState<"camera" | "review">("camera");
+  const [step, setStep] = useState<PostFlowStep>("camera");
   const [capturedPhoto, setCapturedPhoto] = useState<CapturedPhoto | null>(
     null
   );
   const previewUrlRef = useRef<string | null>(null);
 
   const [isPublic, setIsPublic] = useState<boolean>(
-    () => activeScope.type === "public",
+    () => activeScope.type === "public"
   );
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>(() =>
     activeScope.type === "group" &&
     myGroups.some((g) => g.id === activeScope.groupId)
       ? [activeScope.groupId]
-      : [],
+      : []
   );
   const [caption, setCaption] = useState("");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
     null
   );
-  const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "ok" | "err">(
-    "idle"
-  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const activeCoords = coords ?? defaultCenter;
+  const avatarUrl = profile?.icon_url ?? null;
+  const userName = profile?.name || "ゲストワーカー";
 
   const revokePreviewUrl = () => {
     if (previewUrlRef.current) {
@@ -97,27 +106,6 @@ function PostPinFlow({
     };
   }, []);
 
-  const fetchCurrentGps = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGpsStatus("err");
-      return;
-    }
-    setGpsStatus("loading");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-        });
-        setGpsStatus("ok");
-      },
-      () => {
-        setGpsStatus("err");
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
-    );
-  };
-
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
 
@@ -127,10 +115,9 @@ function PostPinFlow({
           lat: Number(pos.coords.latitude.toFixed(6)),
           lng: Number(pos.coords.longitude.toFixed(6)),
         });
-        setGpsStatus("ok");
       },
       () => {
-        setGpsStatus("err");
+        // 取得できない場合はマップ中心座標をフォールバックとして使用
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
     );
@@ -141,7 +128,7 @@ function PostPinFlow({
     previewUrlRef.current = photo.previewUrl;
     setCapturedPhoto(photo);
     setErrorMsg(null);
-    setStep("review");
+    setStep("animate");
   };
 
   const handleRetake = () => {
@@ -160,16 +147,12 @@ function PostPinFlow({
     onClose();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!capturedPhoto) {
-      setErrorMsg("写真を撮影してください");
-      return;
-    }
+  const handleSubmit = async () => {
+    if (!capturedPhoto || isSubmitting) return;
 
     const trimmedCaption = caption.trim();
     if (trimmedCaption.length > 1000) {
-      setErrorMsg("気づきメモは1000文字以内で入力してください");
+      setErrorMsg("メモは1000文字以内で入力してください");
       return;
     }
 
@@ -194,7 +177,7 @@ function PostPinFlow({
           thumbnail_url: thumbPreviewUrl,
           latitude: activeCoords.lat,
           longitude: activeCoords.lng,
-          caption: caption.trim() || null,
+          caption: trimmedCaption || null,
           tags: [],
           created_at: new Date().toISOString(),
           profiles: {
@@ -244,11 +227,11 @@ function PostPinFlow({
           p_thumbnail_url: thumbPath,
           p_latitude: activeCoords.lat,
           p_longitude: activeCoords.lng,
-          p_caption: caption.trim() || null,
+          p_caption: trimmedCaption || null,
           p_tags: [],
           p_is_public: isPublic,
           p_group_ids: selectedGroupIds,
-        },
+        }
       );
 
       if (insertErr || !inserted) {
@@ -289,7 +272,8 @@ function PostPinFlow({
     }
   };
 
-  if (step === "camera") {
+  // Step 1: カメラ撮影
+  if (step === "camera" || !capturedPhoto) {
     return (
       <CameraCaptureView
         isOpen={true}
@@ -299,215 +283,294 @@ function PostPinFlow({
     );
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
-      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
-          <div className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-full bg-orange-500 text-white font-black flex items-center justify-center text-sm">
-              !
-            </span>
-            <h2 className="text-base font-bold">新しい「気づき」を投稿</h2>
+  // Step 2 & 3: 展開図→「！」折りたたみ確認 → オレンジ背景＋道アニメーション
+  if (step === "animate") {
+    return (
+      <PostCaptureStage
+        imageUrl={capturedPhoto.previewUrl}
+        avatarUrl={avatarUrl}
+        userName={userName}
+        dailyTopic={dailyTopic}
+        onRetake={handleRetake}
+        onProceedToMemo={() => setStep("memo")}
+      />
+    );
+  }
+
+  // Step 4: メモ入力画面
+  if (step === "memo") {
+    const hasMemo = caption.trim().length > 0;
+    return (
+      <div className="fixed inset-0 z-50 bg-white text-zinc-900 flex flex-col h-[100dvh] overflow-hidden">
+        <div className="w-full max-w-md mx-auto flex flex-col flex-1 min-h-0 px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          {/* トップバー（閉じる・撮り直しへの逃げ道） */}
+          <div className="flex items-center justify-between shrink-0 mb-2">
+            <button
+              type="button"
+              onClick={handleRetake}
+              className="w-10 h-10 rounded-full border-2 border-[#FF7A00] bg-white text-[#FF7A00] flex items-center justify-center hover:bg-orange-50 active:scale-95 transition"
+              aria-label="写真を撮り直す"
+              title="写真を撮り直す"
+            >
+              <ArrowLeft className="w-5 h-5 stroke-[2.4]" />
+            </button>
+            <button
+              type="button"
+              onClick={resetFormAndClose}
+              className="w-10 h-10 rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 flex items-center justify-center transition"
+              aria-label="閉じる"
+              title="閉じる"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
+
+          {/* 今日のお題ピル */}
+          <div className="shrink-0 px-1 mb-2">
+            <div className="w-full rounded-full bg-[#FF7A00] text-white px-6 py-3 shadow-sm">
+              <p className="text-[11px] font-bold text-white/95 leading-tight">
+                今日のお題
+              </p>
+              <p className="text-sm sm:text-base font-extrabold leading-snug truncate">
+                {dailyTopic}
+              </p>
+            </div>
+          </div>
+
+          {/* 中央：くるくる回る3D「！」（キーボード表示時に自動で縮む） */}
+          <div className="flex-1 min-h-[116px] flex items-center justify-center my-1 overflow-hidden">
+            <div className="w-full h-full max-h-[250px]">
+              <ExclamationPin3DCanvas
+                imageUrl={capturedPhoto.previewUrl}
+                avatarUrl={avatarUrl}
+                userName={userName}
+                mode="spin"
+                compact={true}
+                interactive={true}
+                className="w-full h-full"
+              />
+            </div>
+          </div>
+
+          {/* 下部：ノート罫線風MEMOカード */}
+          <div className="shrink-0 rounded-[28px] bg-white border border-zinc-200/90 shadow-[0_6px_24px_rgba(0,0,0,0.06)] px-6 pt-5 pb-4">
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="post-memo-input"
+                className="text-sm font-black tracking-wide text-[#FF7A00]"
+              >
+                MEMO
+              </label>
+              {caption.length > 0 && (
+                <span className="text-[11px] font-medium text-zinc-400">
+                  {caption.length} / 1000
+                </span>
+              )}
+            </div>
+
+            <textarea
+              id="post-memo-input"
+              rows={4}
+              maxLength={1000}
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              placeholder=""
+              aria-label="気づきメモを入力"
+              className="w-full resize-none bg-transparent border-0 focus:outline-none text-sm text-zinc-800 memo-ruled-textarea min-h-[9.4rem]"
+            />
+
+            <div className="mt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setStep("share")}
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-[#FF7A00] hover:text-[#e56d00] active:scale-95 transition py-1 px-2 rounded-full"
+              >
+                <span>{hasMemo ? "次へ" : "スキップする"}</span>
+                <ArrowRight className="w-5 h-5 stroke-[2.5]" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 5: 投稿先を選ぶ画面
+  const isMyRoomOnly = !isPublic && selectedGroupIds.length === 0;
+  const trimmedCaption = caption.trim();
+
+  return (
+    <div className="fixed inset-0 z-50 bg-white text-zinc-900 flex flex-col h-[100dvh] overflow-hidden">
+      <div className="w-full max-w-md mx-auto flex flex-col flex-1 min-h-0 px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        {/* 上部ヘッダー（戻る「←」＋閉じる「×」） */}
+        <div className="flex items-center justify-between shrink-0 mb-2">
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMsg(null);
+              setStep("memo");
+            }}
+            disabled={isSubmitting}
+            className="w-11 h-11 rounded-full border-2 border-[#FF7A00] bg-white text-[#FF7A00] flex items-center justify-center hover:bg-orange-50 active:scale-95 transition disabled:opacity-50"
+            aria-label="メモ画面に戻る"
+            title="メモ画面に戻る"
+          >
+            <ArrowLeft className="w-5 h-5 stroke-[2.4]" />
+          </button>
+
           <button
             type="button"
             onClick={resetFormAndClose}
-            className="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-500"
+            disabled={isSubmitting}
+            className="w-10 h-10 rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 flex items-center justify-center transition disabled:opacity-50"
             aria-label="閉じる"
+            title="閉じる"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="p-5 overflow-y-auto space-y-4"
-        >
-          {errorMsg && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
-              {errorMsg}
-            </div>
-          )}
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-bold text-zinc-700">
-                1. 撮影した写真（16:12）
-              </span>
-              <button
-                type="button"
-                onClick={handleRetake}
-                disabled={isSubmitting}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold text-zinc-700 transition disabled:opacity-50"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>撮り直す</span>
-              </button>
-            </div>
-            <div className="relative w-full aspect-[16/12] rounded-2xl overflow-hidden bg-zinc-100 border border-zinc-200">
-              {capturedPhoto && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={capturedPhoto.previewUrl}
-                  alt="撮影した気づきの写真"
-                  className="w-full h-full object-cover"
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-50 border border-zinc-200/80">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-orange-500 shrink-0" />
-              <div className="text-xs">
-                <p className="font-bold text-zinc-800">
-                  {gpsStatus === "loading"
-                    ? "現在地(GPS)を取得中..."
-                    : gpsStatus === "ok"
-                      ? "現在地(GPS)を取得しました"
-                      : "マップ中心座標を使用中"}
-                </p>
-                <p className="text-[11px] text-zinc-500 font-mono">
-                  {activeCoords.lat.toFixed(5)}, {activeCoords.lng.toFixed(5)}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={fetchCurrentGps}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
-            >
-              <Navigation className="w-3.5 h-3.5 text-indigo-600" />
-              <span>現在地を再取得</span>
-            </button>
-          </div>
-
-          <div>
-            <span className="block text-xs font-bold text-zinc-700 mb-1.5">
-              2. 投稿先（複数選択可）
-            </span>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setIsPublic((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition ${
-                  isPublic
-                    ? "bg-orange-500 text-white border-orange-500 shadow-sm"
-                    : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
-                }`}
-              >
-                {isPublic ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <Globe className="w-3.5 h-3.5" />
-                )}
-                <span>全体</span>
-              </button>
-
-              {myGroups.map((group) => {
-                const selected = selectedGroupIds.includes(group.id);
-                return (
-                  <button
-                    key={group.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedGroupIds((prev) =>
-                        prev.includes(group.id)
-                          ? prev.filter((id) => id !== group.id)
-                          : [...prev, group.id],
-                      )
-                    }
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition max-w-full ${
-                      selected
-                        ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                        : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
-                    }`}
-                  >
-                    {selected ? (
-                      <Check className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <Users className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span className="truncate">{group.name}</span>
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsPublic(false);
-                  setSelectedGroupIds([]);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition ${
-                  !isPublic && selectedGroupIds.length === 0
-                    ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                    : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
-                }`}
-              >
-                {!isPublic && selectedGroupIds.length === 0 ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <Lock className="w-3.5 h-3.5" />
-                )}
-                <span>自分のみ（非公開）</span>
-              </button>
-            </div>
-            <p className="mt-1.5 text-[11px] text-zinc-500">
-              {!isPublic && selectedGroupIds.length === 0
-                ? "「自分の記録」にのみ保存されます（他のユーザーからは見えません）。"
-                : `${[
-                    isPublic ? "全体" : null,
-                    selectedGroupIds.length > 0
-                      ? `${selectedGroupIds.length}つのグループ`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" ＋ ")} に投稿され、「自分の記録」にも残ります。`}
-            </p>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label
-                htmlFor="pin-caption"
-                className="block text-xs font-bold text-zinc-700"
-              >
-                3. 気づきメモ（任意）
-              </label>
-              <span className="text-[11px] text-zinc-400">
-                {caption.length} / 1000
-              </span>
-            </div>
-            <textarea
-              id="pin-caption"
-              rows={3}
-              maxLength={1000}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder="現地で見つけた工夫、人の動き、空間の特徴などをメモ..."
-              className="w-full px-3.5 py-2.5 rounded-2xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+        {/* 上部ミニプレビュー：左に3D「！」、右に今日のお題ピル＋ミニMEMOカード */}
+        <div className="shrink-0 flex items-center gap-3 mb-4">
+          <div className="w-[104px] h-[168px] shrink-0">
+            <ExclamationPin3DCanvas
+              imageUrl={capturedPhoto.previewUrl}
+              avatarUrl={avatarUrl}
+              userName={userName}
+              mode="spin"
+              compact={true}
+              interactive={true}
+              className="w-full h-full"
             />
           </div>
 
+          <div className="flex-1 min-w-0 flex flex-col gap-2.5">
+            <div className="rounded-full bg-[#FF7A00] text-white px-4 py-2 shadow-sm">
+              <p className="text-[10px] font-bold text-white/95 leading-tight">
+                今日のお題
+              </p>
+              <p className="text-xs font-extrabold leading-snug truncate">
+                {dailyTopic}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-white border border-zinc-200/90 shadow-[0_3px_14px_rgba(0,0,0,0.05)] px-3.5 py-2.5">
+              <p className="text-[10px] font-black text-[#FF7A00] tracking-wide mb-0.5">
+                MEMO
+              </p>
+              <div className="memo-ruled-preview h-[6.2rem] overflow-y-auto no-scrollbar text-[11px] text-zinc-700 whitespace-pre-wrap break-words">
+                {trimmedCaption || ""}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 中央：投稿先を選ぶカード（複数選択可） */}
+        <div className="flex-1 min-h-0 rounded-[28px] bg-white border border-zinc-200/90 shadow-[0_6px_24px_rgba(0,0,0,0.05)] px-6 py-5 flex flex-col">
+          <div className="flex items-center justify-between shrink-0 mb-3">
+            <h2 className="text-xs font-extrabold text-[#FF7A00]">
+              投稿先を選ぶ
+            </h2>
+            <span className="text-[11px] font-semibold text-zinc-400">
+              複数選択可
+            </span>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto share-list-scrollbar pr-2 space-y-5">
+            {/* マイルーム（自分のみ / 非公開） */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsPublic(false);
+                setSelectedGroupIds([]);
+              }}
+              className="w-full flex items-center gap-4 text-left py-1 active:opacity-75 transition"
+              aria-pressed={isMyRoomOnly}
+            >
+              <SelectionCircle selected={isMyRoomOnly} />
+              <span className="text-lg font-bold text-zinc-800 truncate">
+                マイルーム
+              </span>
+            </button>
+
+            {/* 全世界公開 */}
+            <button
+              type="button"
+              onClick={() => setIsPublic((prev) => !prev)}
+              className="w-full flex items-center gap-4 text-left py-1 active:opacity-75 transition"
+              aria-pressed={isPublic}
+            >
+              <SelectionCircle selected={isPublic} />
+              <span className="text-lg font-bold text-zinc-800 truncate">
+                全世界公開
+              </span>
+            </button>
+
+            {/* 所属グループ一覧 */}
+            {myGroups.map((group) => {
+              const selected = selectedGroupIds.includes(group.id);
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  onClick={() =>
+                    setSelectedGroupIds((prev) =>
+                      prev.includes(group.id)
+                        ? prev.filter((id) => id !== group.id)
+                        : [...prev, group.id]
+                    )
+                  }
+                  className="w-full flex items-center gap-4 text-left py-1 active:opacity-75 transition"
+                  aria-pressed={selected}
+                >
+                  <SelectionCircle selected={selected} />
+                  <span className="text-lg font-bold text-zinc-800 truncate">
+                    {group.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="shrink-0 mt-3 pt-2 border-t border-zinc-100 text-[11px] text-zinc-400">
+            {isMyRoomOnly
+              ? "マイルーム（自分のみ）に保存されます。"
+              : `${[
+                  isPublic ? "全世界公開" : null,
+                  selectedGroupIds.length > 0
+                    ? `${selectedGroupIds.length}つのグループ`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ＋ ")} に共有されます（マイルームにも残ります）。`}
+          </p>
+        </div>
+
+        {/* エラー表示 */}
+        {errorMsg && (
+          <div className="shrink-0 mt-3 px-4 py-2.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* 下部：「！を共有」ボタン */}
+        <div className="shrink-0 pt-5 flex justify-center">
           <button
-            type="submit"
-            disabled={isSubmitting || !capturedPhoto}
-            className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-orange-500 text-white font-bold text-sm shadow-lg shadow-orange-500/25 hover:bg-orange-600 disabled:opacity-50 transition"
+            type="button"
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+            className="min-w-[190px] inline-flex items-center justify-center gap-2 px-10 py-3.5 rounded-full bg-[#FF7A00] text-white font-extrabold text-base shadow-lg shadow-orange-500/30 hover:bg-[#ea6d00] active:scale-95 disabled:opacity-50 transition"
           >
             {isSubmitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>3Dピンを生成して投稿中...</span>
+                <span>共有中...</span>
               </>
             ) : (
-              <>
-                <Send className="w-4 h-4" />
-                <span>マップに「！」を立ち上げる</span>
-              </>
+              <span>！を共有</span>
             )}
           </button>
-        </form>
+        </div>
       </div>
     </div>
   );

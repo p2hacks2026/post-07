@@ -44,7 +44,7 @@ function createLoadTestSvgDataUrl(
 
 function createLoadTestAvatarDataUrl(bg: string, label: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-    <rect width="128" height="128" rx="64" fill="${bg}" />
+    <rect width="128" height="128" fill="${bg}" />
     <text x="64" y="76" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="44" font-weight="800">${label}</text>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;

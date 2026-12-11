@@ -61,3 +61,68 @@ body {
   background-repeat: no-repeat;
 }
 
+@keyframes draw-road-path {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fade-slide-up {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-road-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-road-path 3.2s cubic-bezier(0.28, 0.05, 0.22, 1) 0.35s forwards;
+}
+
+.animate-fade-slide-up {
+  animation: fade-slide-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.memo-ruled-textarea {
+  line-height: 2.35rem;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(2.35rem - 1.5px),
+    #a1a1aa calc(2.35rem - 1.5px),
+    #a1a1aa 2.35rem
+  );
+  background-attachment: local;
+}
+
+.memo-ruled-preview {
+  line-height: 1.55rem;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.55rem - 1px),
+    #d4d4d8 calc(1.55rem - 1px),
+    #d4d4d8 1.55rem
+  );
+}
+
+.share-list-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+.share-list-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.share-list-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #d4d4d8;
+  border-radius: 9999px;
+}
+
+

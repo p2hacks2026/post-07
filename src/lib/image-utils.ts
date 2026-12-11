@@ -103,23 +103,34 @@ export const PIN_PHOTO_ASPECT_RATIO =
 function computeCenterCropRect(
   srcWidth: number,
   srcHeight: number,
-  targetAspect: number
+  targetAspect: number,
+  digitalZoom = 1
 ): { sx: number; sy: number; sw: number; sh: number } {
   const srcAspect = srcWidth / srcHeight;
+  let baseSx = 0;
+  let baseSy = 0;
+  let baseSw = srcWidth;
+  let baseSh = srcHeight;
+
   if (srcAspect > targetAspect) {
-    const sw = srcHeight * targetAspect;
-    return {
-      sx: (srcWidth - sw) / 2,
-      sy: 0,
-      sw,
-      sh: srcHeight,
-    };
+    baseSw = srcHeight * targetAspect;
+    baseSx = (srcWidth - baseSw) / 2;
+  } else {
+    baseSh = srcWidth / targetAspect;
+    baseSy = (srcHeight - baseSh) / 2;
   }
-  const sh = srcWidth / targetAspect;
+
+  const zoom = Number.isFinite(digitalZoom) ? Math.max(1, digitalZoom) : 1;
+  if (zoom <= 1.001) {
+    return { sx: baseSx, sy: baseSy, sw: baseSw, sh: baseSh };
+  }
+
+  const sw = baseSw / zoom;
+  const sh = baseSh / zoom;
   return {
-    sx: 0,
-    sy: (srcHeight - sh) / 2,
-    sw: srcWidth,
+    sx: baseSx + (baseSw - sw) / 2,
+    sy: baseSy + (baseSh - sh) / 2,
+    sw,
     sh,
   };
 }
@@ -130,9 +141,15 @@ async function drawAspectCroppedWebp(
   srcHeight: number,
   targetAspect: number,
   maxWidth: number,
-  quality: number
+  quality: number,
+  digitalZoom = 1
 ): Promise<Blob> {
-  const crop = computeCenterCropRect(srcWidth, srcHeight, targetAspect);
+  const crop = computeCenterCropRect(
+    srcWidth,
+    srcHeight,
+    targetAspect,
+    digitalZoom
+  );
   const outW = Math.max(1, Math.round(Math.min(maxWidth, crop.sw)));
   const outH = Math.max(1, Math.round(outW / targetAspect));
 
@@ -196,18 +213,28 @@ export async function capturePhotoBlobToAspectBlobs(
   source: Blob,
   targetAspect = PIN_PHOTO_ASPECT_RATIO,
   maxWidth = 1600,
-  thumbMaxWidth = 640
+  thumbMaxWidth = 640,
+  digitalZoom = 1
 ): Promise<{ origBlob: Blob; thumbBlob: Blob }> {
   const img = await loadImageFromBlob(source);
   const [origBlob, thumbBlob] = await Promise.all([
-    drawAspectCroppedWebp(img, img.width, img.height, targetAspect, maxWidth, 0.86),
+    drawAspectCroppedWebp(
+      img,
+      img.width,
+      img.height,
+      targetAspect,
+      maxWidth,
+      0.86,
+      digitalZoom
+    ),
     drawAspectCroppedWebp(
       img,
       img.width,
       img.height,
       targetAspect,
       thumbMaxWidth,
-      0.84
+      0.84,
+      digitalZoom
     ),
   ]);
 
@@ -221,7 +248,8 @@ export async function captureVideoFrameToBlobs(
   video: HTMLVideoElement,
   maxWidth = 1600,
   thumbMaxWidth = 640,
-  targetAspect = PIN_PHOTO_ASPECT_RATIO
+  targetAspect = PIN_PHOTO_ASPECT_RATIO,
+  digitalZoom = 1
 ): Promise<{ origBlob: Blob; thumbBlob: Blob }> {
   const srcWidth = video.videoWidth;
   const srcHeight = video.videoHeight;
@@ -230,14 +258,23 @@ export async function captureVideoFrameToBlobs(
   }
 
   const [origBlob, thumbBlob] = await Promise.all([
-    drawAspectCroppedWebp(video, srcWidth, srcHeight, targetAspect, maxWidth, 0.86),
+    drawAspectCroppedWebp(
+      video,
+      srcWidth,
+      srcHeight,
+      targetAspect,
+      maxWidth,
+      0.86,
+      digitalZoom
+    ),
     drawAspectCroppedWebp(
       video,
       srcWidth,
       srcHeight,
       targetAspect,
       thumbMaxWidth,
-      0.84
+      0.84,
+      digitalZoom
     ),
   ]);
 

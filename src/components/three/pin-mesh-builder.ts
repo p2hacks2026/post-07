@@ -284,35 +284,24 @@ export function disposePinSlideshow(slideshow: PinSlideshowControl): void {
   slideshow.badgeTopTexture.dispose();
 }
 
-function createAvatarSphereWithOutline(
+function createAvatarSphere(
   avatarGroup: THREE.Group,
   sphereRadius: number,
   avatarTexture: THREE.Texture,
   node: ClusterNodeItem,
   interactiveMeshes: THREE.Object3D[]
 ): void {
-  const sphereGeo = new THREE.SphereGeometry(sphereRadius, 36, 36);
+  const sphereGeo = new THREE.SphereGeometry(sphereRadius, 40, 40);
   sphereGeo.rotateY(-Math.PI / 2);
   const sphereMesh = new THREE.Mesh(
     sphereGeo,
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshBasicMaterial({
       map: avatarTexture,
-      roughness: 0.28,
-      metalness: 0.05,
     })
   );
   sphereMesh.userData = { clusterNode: node };
 
-  // 平面リングだと回転時に楕円状にはみ出すため、背面描画の球体で全方向から真円の白フチを作る
-  const outlineMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(sphereRadius * 1.07, 36, 36),
-    new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      side: THREE.BackSide,
-    })
-  );
-
-  avatarGroup.add(outlineMesh, sphereMesh);
+  avatarGroup.add(sphereMesh);
   interactiveMeshes.push(sphereMesh);
 }
 
@@ -388,7 +377,7 @@ export function buildPinNodeObject(
       pin.profiles?.icon_url ?? null,
       pin.profiles?.name ?? "U"
     );
-    createAvatarSphereWithOutline(
+    createAvatarSphere(
       avatarGroup,
       sphereRadius,
       avatarTex,
@@ -552,7 +541,7 @@ export function buildPinNodeObject(
   updatePinSlideshow(slideshow, 0, 1 % sortedPins.length, 0, textures);
 
   // 下の丸アイコン球体（1個）
-  createAvatarSphereWithOutline(
+  createAvatarSphere(
     avatarGroup,
     sphereRadius,
     avatarTexture,

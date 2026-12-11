@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CameraOff,
   Columns4,
@@ -15,6 +15,7 @@ import {
   captureVideoFrameToBlobs,
   PIN_PHOTO_ASPECT_RATIO,
 } from "@/lib/image-utils";
+import { CameraZoomDial } from "@/components/CameraZoomDial";
 
 export interface CapturedPhoto {
   origBlob: Blob;
@@ -57,6 +58,12 @@ type CameraErrorKind =
   | "permission-denied"
   | "no-rear-camera"
   | "generic";
+
+type LensMode = "standard" | "ultrawide";
+
+const ULTRA_WIDE_LABEL_RE =
+  /ultra\s*-?\s*wide|0\.5x|超広角|back\s*ultra|wide\s*angle\s*2/i;
+const FRONT_CAMERA_LABEL_RE = /front|user|face|前面|インカメラ/i;
 
 function getImageCaptureCtor(): ImageCaptureCtor | null {
   if (typeof window === "undefined") return null;
@@ -106,6 +113,50 @@ function stopMediaStream(
   }
 }
 
+function readTrackZoomRange(track: MediaStreamTrack | null): ZoomCapability | null {
+  if (!track || typeof track.getCapabilities !== "function") return null;
+  const caps = track.getCapabilities() as ExtendedMediaTrackCapabilities;
+  if (
+    caps.zoom &&
+    typeof caps.zoom.min === "number" &&
+    typeof caps.zoom.max === "number" &&
+    caps.zoom.max > caps.zoom.min
+  ) {
+    return {
+      min: caps.zoom.min,
+      max: caps.zoom.max,
+      step: caps.zoom.step || 0.1,
+    };
+  }
+  return null;
+}
+
+async function detectUltraWideDeviceId(
+  currentDeviceId: string | null
+): Promise<string | null> {
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.enumerateDevices !== "function"
+  ) {
+    return null;
+  }
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const match = devices.find(
+      (d) =>
+        d.kind === "videoinput" &&
+        d.deviceId &&
+        d.deviceId !== currentDeviceId &&
+        ULTRA_WIDE_LABEL_RE.test(d.label) &&
+        !FRONT_CAMERA_LABEL_RE.test(d.label)
+    );
+    return match?.deviceId ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function CameraCaptureView({
   isOpen,
   onCapture,
@@ -135,6 +186,25 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
+  const mountedRef = useRef(true);
+
+  const hwZoomRangeRef = useRef<ZoomCapability | null>(null);
+  const standardDeviceIdRef = useRef<string | null>(null);
+  const ultraWideDeviceIdRef = useRef<string | null>(null);
+  const hasNativeUltraWideRef = useRef(false);
+  const activeLensRef = useRef<LensMode>("standard");
+  const lensSwitchingRef = useRef(false);
+  const desiredZoomRef = useRef(1);
+  const digitalZoomRef = useRef(1);
+  const hwApplyInFlightRef = useRef(false);
+  const pendingHwZoomRef = useRef<number | null>(null);
+  const torchOnRef = useRef(false);
+
+  // ビューファインダーのピンチズーム用ポインタ追跡
+  const pinchPointersRef = useRef<Map<number, { x: number; y: number }>>(
+    new Map()
+  );
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
 
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading"
@@ -145,11 +215,24 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
   const [showGrid, setShowGrid] = useState(true);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
-  const [zoomRange, setZoomRange] = useState<ZoomCapability | null>(null);
-  const [zoomValue, setZoomValue] = useState<number>(1);
+
+  const [supportsUltraWide, setSupportsUltraWide] = useState(false);
+  const [maxZoom, setMaxZoom] = useState(3);
+  const [zoomValue, setZoomValue] = useState(1);
+  const [digitalZoom, setDigitalZoom] = useState(1);
+  const [animateDigitalZoom, setAnimateDigitalZoom] = useState(false);
+  const [isSwitchingLens, setIsSwitchingLens] = useState(false);
+
   const [isCapturing, setIsCapturing] = useState(false);
   const [flashActive, setFlashActive] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
+
+  const minZoom = supportsUltraWide ? 0.5 : 1;
+
+  const zoomPresets = useMemo(() => {
+    const base = supportsUltraWide ? [0.5, 1, 2, 3] : [1, 2, 3];
+    return base.filter((z) => z >= minZoom && z <= maxZoom);
+  }, [supportsUltraWide, minZoom, maxZoom]);
 
   const cleanupStream = useCallback(() => {
     stopMediaStream(streamRef.current, videoRef.current);
@@ -157,7 +240,249 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
     trackRef.current = null;
   }, []);
 
+  const flushHardwareZoom = useCallback(async () => {
+    if (hwApplyInFlightRef.current) return;
+    hwApplyInFlightRef.current = true;
+    try {
+      while (pendingHwZoomRef.current !== null && mountedRef.current) {
+        const target = pendingHwZoomRef.current;
+        pendingHwZoomRef.current = null;
+        const track = trackRef.current;
+        if (!track) break;
+        try {
+          const constraint: ExtendedMediaTrackConstraintSet = { zoom: target };
+          await track.applyConstraints({ advanced: [constraint] });
+        } catch {
+          // 未対応端末や切替直後は無視
+        }
+      }
+    } finally {
+      hwApplyInFlightRef.current = false;
+    }
+  }, []);
+
+  const applyZoomToCurrentTrack = useCallback(
+    (targetZoom: number, smoothDigital: boolean) => {
+      const lensBase = activeLensRef.current === "ultrawide" ? 0.5 : 1;
+      const desiredRelative = Math.max(0.5, targetZoom / lensBase);
+      const hwRange = hwZoomRangeRef.current;
+
+      let nextDigital = 1;
+      if (hwRange) {
+        const hwTarget = Math.min(
+          hwRange.max,
+          Math.max(hwRange.min, desiredRelative)
+        );
+        pendingHwZoomRef.current = hwTarget;
+        void flushHardwareZoom();
+        nextDigital = Math.max(1, desiredRelative / hwTarget);
+      } else {
+        nextDigital = Math.max(1, desiredRelative);
+      }
+
+      digitalZoomRef.current = nextDigital;
+      setAnimateDigitalZoom(smoothDigital);
+      setDigitalZoom(nextDigital);
+    },
+    [flushHardwareZoom]
+  );
+
+  const configureTrackCapabilities = useCallback(
+    (videoTrack: MediaStreamTrack | null) => {
+      const range = readTrackZoomRange(videoTrack);
+      hwZoomRangeRef.current = range;
+
+      if (videoTrack && typeof videoTrack.getCapabilities === "function") {
+        const caps =
+          videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
+        const canTorch = Boolean(caps.torch);
+        setTorchSupported(canTorch);
+        if (!canTorch) {
+          torchOnRef.current = false;
+          setTorchOn(false);
+        } else if (torchOnRef.current) {
+          const torchConstraint: ExtendedMediaTrackConstraintSet = {
+            torch: true,
+          };
+          videoTrack
+            .applyConstraints({ advanced: [torchConstraint] })
+            .catch(() => {});
+        }
+
+        if (
+          Array.isArray(caps.focusMode) &&
+          caps.focusMode.includes("continuous")
+        ) {
+          const focusConstraint: ExtendedMediaTrackConstraintSet = {
+            focusMode: "continuous",
+          };
+          videoTrack
+            .applyConstraints({ advanced: [focusConstraint] })
+            .catch(() => {});
+        }
+      } else {
+        setTorchSupported(false);
+      }
+
+      return range;
+    },
+    []
+  );
+
+  const switchLens = useCallback(
+    async (initialTargetLens: LensMode) => {
+      if (
+        lensSwitchingRef.current ||
+        activeLensRef.current === initialTargetLens ||
+        !mountedRef.current
+      ) {
+        return;
+      }
+
+      lensSwitchingRef.current = true;
+      setIsSwitchingLens(true);
+
+      let nextTargetLens: LensMode | null = initialTargetLens;
+
+      try {
+        while (nextTargetLens && mountedRef.current) {
+          const targetLens: LensMode = nextTargetLens;
+          nextTargetLens = null;
+
+          if (activeLensRef.current === targetLens) {
+            break;
+          }
+
+          const deviceId =
+            targetLens === "ultrawide"
+              ? ultraWideDeviceIdRef.current
+              : standardDeviceIdRef.current;
+
+          if (targetLens === "ultrawide" && !deviceId) {
+            break;
+          }
+
+          try {
+            const constraints: MediaStreamConstraints = {
+              video: deviceId
+                ? {
+                    deviceId: { exact: deviceId },
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
+                  }
+                : {
+                    facingMode: { exact: "environment" },
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
+                  },
+              audio: false,
+            };
+
+            // 一部モバイル端末は同時に2つの背面カメラを開けないため先に既存トラックを解放
+            const previousStream = streamRef.current;
+            if (previousStream) {
+              for (const t of previousStream.getTracks()) {
+                t.stop();
+              }
+              streamRef.current = null;
+              trackRef.current = null;
+            }
+
+            const nextStream =
+              await navigator.mediaDevices.getUserMedia(constraints);
+
+            if (!mountedRef.current) {
+              stopMediaStream(nextStream, null);
+              return;
+            }
+
+            streamRef.current = nextStream;
+            const nextTrack = nextStream.getVideoTracks()[0] ?? null;
+            trackRef.current = nextTrack;
+            activeLensRef.current = targetLens;
+
+            const videoEl = videoRef.current;
+            if (videoEl) {
+              videoEl.srcObject = nextStream;
+              await videoEl.play().catch(() => {});
+            }
+
+            configureTrackCapabilities(nextTrack);
+            applyZoomToCurrentTrack(desiredZoomRef.current, false);
+          } catch {
+            // 超広角切替に失敗した場合は標準レンズへフォールバック
+            if (targetLens === "ultrawide") {
+              ultraWideDeviceIdRef.current = null;
+              if (!hasNativeUltraWideRef.current && mountedRef.current) {
+                setSupportsUltraWide(false);
+                desiredZoomRef.current = Math.max(1, desiredZoomRef.current);
+                setZoomValue(desiredZoomRef.current);
+              }
+            }
+            // ストリームが閉じられたままにならないよう標準カメラを再起動
+            if (!streamRef.current && mountedRef.current) {
+              try {
+                const fallbackStream =
+                  await navigator.mediaDevices.getUserMedia({
+                    video: standardDeviceIdRef.current
+                      ? {
+                          deviceId: { exact: standardDeviceIdRef.current },
+                          width: { ideal: 1920 },
+                          height: { ideal: 1080 },
+                        }
+                      : {
+                          facingMode: { exact: "environment" },
+                          width: { ideal: 1920 },
+                          height: { ideal: 1080 },
+                        },
+                    audio: false,
+                  });
+                if (!mountedRef.current) {
+                  stopMediaStream(fallbackStream, null);
+                  return;
+                }
+                streamRef.current = fallbackStream;
+                const track = fallbackStream.getVideoTracks()[0] ?? null;
+                trackRef.current = track;
+                activeLensRef.current = "standard";
+                const videoEl = videoRef.current;
+                if (videoEl) {
+                  videoEl.srcObject = fallbackStream;
+                  await videoEl.play().catch(() => {});
+                }
+                configureTrackCapabilities(track);
+                applyZoomToCurrentTrack(desiredZoomRef.current, false);
+              } catch {
+                // ignore
+              }
+            }
+          }
+
+          // 切替中に目標倍率が別レンズ側へ変わっていたら追従する
+          if (mountedRef.current) {
+            const neededLens: LensMode =
+              !hasNativeUltraWideRef.current &&
+              ultraWideDeviceIdRef.current &&
+              desiredZoomRef.current < 0.98
+                ? "ultrawide"
+                : "standard";
+            if (neededLens !== activeLensRef.current) {
+              nextTargetLens = neededLens;
+            }
+          }
+        }
+      } finally {
+        lensSwitchingRef.current = false;
+        if (mountedRef.current) {
+          setIsSwitchingLens(false);
+        }
+      }
+    },
+    [applyZoomToCurrentTrack, configureTrackCapabilities]
+  );
+
   useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
 
     const startCamera = async () => {
@@ -222,6 +547,10 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
       streamRef.current = stream;
       const videoTrack = stream.getVideoTracks()[0] ?? null;
       trackRef.current = videoTrack;
+      activeLensRef.current = "standard";
+
+      const settings = videoTrack?.getSettings?.();
+      standardDeviceIdRef.current = settings?.deviceId ?? null;
 
       const videoEl = videoRef.current;
       if (videoEl) {
@@ -234,40 +563,36 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
         return;
       }
 
-      if (videoTrack && typeof videoTrack.getCapabilities === "function") {
-        const caps =
-          videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
-        if (caps.torch) {
-          setTorchSupported(true);
-        }
-        if (
-          caps.zoom &&
-          typeof caps.zoom.min === "number" &&
-          typeof caps.zoom.max === "number" &&
-          caps.zoom.max > caps.zoom.min
-        ) {
-          const range: ZoomCapability = {
-            min: caps.zoom.min,
-            max: caps.zoom.max,
-            step: caps.zoom.step || 0.1,
-          };
-          setZoomRange(range);
-          const initialZoom =
-            1 >= range.min && 1 <= range.max ? 1 : range.min;
-          setZoomValue(initialZoom);
-        }
-        if (
-          Array.isArray(caps.focusMode) &&
-          caps.focusMode.includes("continuous")
-        ) {
-          const focusConstraint: ExtendedMediaTrackConstraintSet = {
-            focusMode: "continuous",
-          };
-          videoTrack
-            .applyConstraints({ advanced: [focusConstraint] })
-            .catch(() => {});
-        }
+      const hwRange = configureTrackCapabilities(videoTrack);
+      const nativeUltraWide = Boolean(hwRange && hwRange.min <= 0.55);
+      hasNativeUltraWideRef.current = nativeUltraWide;
+
+      let detectedUltraWideId: string | null = null;
+      if (!nativeUltraWide && !usedFallback) {
+        detectedUltraWideId = await detectUltraWideDeviceId(
+          standardDeviceIdRef.current
+        );
       }
+
+      if (cancelled) {
+        cleanupStream();
+        return;
+      }
+
+      ultraWideDeviceIdRef.current = detectedUltraWideId;
+      const canUltraWide = nativeUltraWide || Boolean(detectedUltraWideId);
+      setSupportsUltraWide(canUltraWide);
+
+      const resolvedMaxZoom = Math.min(
+        5,
+        Math.max(3, hwRange ? Math.floor(hwRange.max * 10) / 10 : 3)
+      );
+      setMaxZoom(resolvedMaxZoom);
+
+      const initialZoom = 1;
+      desiredZoomRef.current = initialZoom;
+      setZoomValue(initialZoom);
+      applyZoomToCurrentTrack(initialZoom, false);
 
       setIsDevFallback(usedFallback);
       setStatus("ready");
@@ -277,9 +602,10 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
 
     return () => {
       cancelled = true;
+      mountedRef.current = false;
       cleanupStream();
     };
-  }, [cleanupStream]);
+  }, [applyZoomToCurrentTrack, cleanupStream, configureTrackCapabilities]);
 
   const handleClose = () => {
     cleanupStream();
@@ -293,27 +619,76 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
     try {
       const constraint: ExtendedMediaTrackConstraintSet = { torch: next };
       await track.applyConstraints({ advanced: [constraint] });
+      torchOnRef.current = next;
       setTorchOn(next);
     } catch {
       // 未対応端末は無視
     }
   };
 
-  const handleChangeZoom = async (nextZoom: number) => {
-    const track = trackRef.current;
-    if (!track || !zoomRange) return;
-    const clamped = Math.min(zoomRange.max, Math.max(zoomRange.min, nextZoom));
-    setZoomValue(clamped);
-    try {
-      const constraint: ExtendedMediaTrackConstraintSet = { zoom: clamped };
-      await track.applyConstraints({ advanced: [constraint] });
-    } catch {
-      // 未対応端末は無視
+  const handleChangeZoom = useCallback(
+    (nextZoom: number, options?: { commit?: boolean }) => {
+      const clamped = Math.min(maxZoom, Math.max(minZoom, nextZoom));
+      desiredZoomRef.current = clamped;
+      setZoomValue(clamped);
+
+      const commit = options?.commit ?? true;
+
+      // 別レンズとして超広角カメラを持つ端末の切替制御
+      if (!hasNativeUltraWideRef.current && ultraWideDeviceIdRef.current) {
+        const shouldUseUltraWide = clamped < 0.98;
+        const targetLens: LensMode = shouldUseUltraWide
+          ? "ultrawide"
+          : "standard";
+        if (targetLens !== activeLensRef.current) {
+          void switchLens(targetLens);
+          return;
+        }
+      }
+
+      applyZoomToCurrentTrack(clamped, commit);
+    },
+    [applyZoomToCurrentTrack, maxZoom, minZoom, switchLens]
+  );
+
+  // ビューファインダー上のピンチズーム
+  const handleViewfinderPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (status !== "ready" || isCapturing) return;
+    pinchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinchPointersRef.current.size === 2) {
+      const pts = Array.from(pinchPointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pinchStartRef.current = { dist: Math.max(1, dist), zoom: desiredZoomRef.current };
+    }
+  };
+
+  const handleViewfinderPointerMove = (
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (!pinchPointersRef.current.has(e.pointerId)) return;
+    pinchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinchPointersRef.current.size === 2 && pinchStartRef.current) {
+      const pts = Array.from(pinchPointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const ratio = dist / pinchStartRef.current.dist;
+      const nextZoom = Math.round(pinchStartRef.current.zoom * ratio * 100) / 100;
+      handleChangeZoom(nextZoom, { commit: false });
+    }
+  };
+
+  const handleViewfinderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    pinchPointersRef.current.delete(e.pointerId);
+    if (pinchPointersRef.current.size < 2 && pinchStartRef.current) {
+      pinchStartRef.current = null;
+      const rounded = Math.round(desiredZoomRef.current * 10) / 10;
+      handleChangeZoom(rounded, { commit: true });
     }
   };
 
   const handleShutter = async () => {
-    if (isCapturing || status !== "ready") return;
+    if (isCapturing || status !== "ready" || isSwitchingLens) return;
     const videoEl = videoRef.current;
     const track = trackRef.current;
     if (!videoEl) return;
@@ -322,6 +697,8 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
     setCaptureError(null);
     setFlashActive(true);
     window.setTimeout(() => setFlashActive(false), 160);
+
+    const activeDigitalZoom = digitalZoomRef.current;
 
     try {
       let origBlob: Blob | null = null;
@@ -336,7 +713,8 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
             photoBlob,
             PIN_PHOTO_ASPECT_RATIO,
             1600,
-            640
+            640,
+            activeDigitalZoom
           );
           origBlob = captured.origBlob;
           thumbBlob = captured.thumbBlob;
@@ -350,7 +728,8 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
           videoEl,
           1600,
           640,
-          PIN_PHOTO_ASPECT_RATIO
+          PIN_PHOTO_ASPECT_RATIO,
+          activeDigitalZoom
         );
         origBlob = captured.origBlob;
         thumbBlob = captured.thumbBlob;
@@ -368,12 +747,6 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
       setIsCapturing(false);
     }
   };
-
-  const zoomPresets = zoomRange
-    ? [1, 2, 3].filter(
-        (z) => z >= zoomRange.min && z <= zoomRange.max
-      )
-    : [];
 
   return (
     <div className="fixed inset-0 z-50 bg-black text-white flex flex-col select-none">
@@ -431,14 +804,28 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
         {/* 16:12 撮影枠コンテナ */}
         <div
           style={{ aspectRatio: "16 / 12" }}
-          className="relative w-full max-w-[calc((100dvh-16rem)*16/12)] overflow-hidden rounded-lg border-2 border-white/85 bg-zinc-950 shadow-2xl"
+          onPointerDown={handleViewfinderPointerDown}
+          onPointerMove={handleViewfinderPointerMove}
+          onPointerUp={handleViewfinderPointerUp}
+          onPointerCancel={handleViewfinderPointerUp}
+          className="relative w-full max-w-[calc((100dvh-16rem)*16/12)] overflow-hidden rounded-lg border-2 border-white/85 bg-zinc-950 shadow-2xl touch-none"
         >
           <video
             ref={videoRef}
             autoPlay
             playsInline
             muted
-            className="w-full h-full object-cover"
+            style={{
+              transform:
+                digitalZoom > 1.001
+                  ? `scale(${digitalZoom.toFixed(4)})`
+                  : undefined,
+              transformOrigin: "center center",
+              transition: animateDigitalZoom
+                ? "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)"
+                : "none",
+            }}
+            className="w-full h-full object-cover will-change-transform"
           />
 
           {/* 横幅(16)を4等分するグリッド線（縦線3本） */}
@@ -461,60 +848,29 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
         </p>
       </div>
 
-      {/* 下部コントロールバー */}
-      <div className="relative z-20 px-5 pt-3 pb-8 bg-gradient-to-t from-black/85 via-black/60 to-transparent flex flex-col items-center gap-3.5">
-        {status === "ready" && zoomRange && (
-          <div className="w-full max-w-xs flex flex-col items-center gap-1.5">
-            {zoomPresets.length > 1 && (
-              <div className="flex items-center gap-2">
-                {zoomPresets.map((preset) => {
-                  const active = Math.abs(zoomValue - preset) < 0.15;
-                  return (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => handleChangeZoom(preset)}
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${
-                        active
-                          ? "bg-orange-500 text-white"
-                          : "bg-white/15 text-white/85 hover:bg-white/25"
-                      }`}
-                    >
-                      {preset}x
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            <div className="w-full flex items-center gap-2.5">
-              <span className="text-[11px] font-mono text-white/75 w-10 text-right">
-                {zoomValue.toFixed(1)}x
-              </span>
-              <input
-                type="range"
-                min={zoomRange.min}
-                max={zoomRange.max}
-                step={zoomRange.step}
-                value={zoomValue}
-                onChange={(e) => handleChangeZoom(Number(e.target.value))}
-                className="flex-1 accent-orange-500"
-                aria-label="ズーム倍率"
-              />
-            </div>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleShutter}
+      {/* 下部コントロールバー（シャッターボタンに沿った円弧ズームダイヤル） */}
+      <div className="relative z-20 px-5 pt-1 pb-7 bg-gradient-to-t from-black/90 via-black/65 to-transparent flex flex-col items-center gap-2">
+        <CameraZoomDial
+          zoom={zoomValue}
+          minZoom={minZoom}
+          maxZoom={maxZoom}
+          presets={zoomPresets}
           disabled={status !== "ready" || isCapturing}
-          aria-label="写真を撮影"
-          className="w-20 h-20 rounded-full border-4 border-white p-1.5 flex items-center justify-center transition active:scale-95 disabled:opacity-40"
+          isSwitchingLens={isSwitchingLens}
+          onChangeZoom={handleChangeZoom}
         >
-          <span className="w-full h-full rounded-full bg-white flex items-center justify-center text-zinc-900">
-            {isCapturing && <Loader2 className="w-6 h-6 animate-spin" />}
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={handleShutter}
+            disabled={status !== "ready" || isCapturing || isSwitchingLens}
+            aria-label="写真を撮影"
+            className="w-20 h-20 rounded-full border-4 border-orange-500 p-1.5 flex items-center justify-center bg-black/35 shadow-[0_0_20px_rgba(249,115,22,0.28)] transition active:scale-95 disabled:opacity-40"
+          >
+            <span className="w-full h-full rounded-full bg-white flex items-center justify-center text-zinc-900">
+              {isCapturing && <Loader2 className="w-6 h-6 animate-spin" />}
+            </span>
+          </button>
+        </CameraZoomDial>
 
         <p className="text-[11px] text-white/80 font-medium">
           現地の「気づき」を撮影してください
