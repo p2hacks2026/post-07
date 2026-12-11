@@ -143,7 +143,7 @@ function PinDetailModalContent({
   return (
     <div
       data-detail-backdrop="true"
-      className="fixed inset-0 z-50 bg-[#FF8A14]/88 text-white flex flex-col overflow-hidden select-none"
+      className="fixed inset-0 z-50 bg-[#FF8500] text-white flex flex-col overflow-hidden select-none"
       role="dialog"
       aria-modal="true"
       aria-label="投稿の詳細"
@@ -167,12 +167,12 @@ function PinDetailModalContent({
       {/* メイン縦レイアウト */}
       <div
         data-detail-backdrop="true"
-        className="w-full max-w-[440px] mx-auto flex-1 min-h-0 flex flex-col px-5 pt-[max(4.5rem,calc(env(safe-area-inset-top)+3.5rem))] pb-[max(1.75rem,calc(env(safe-area-inset-bottom)+1rem))]"
+        className="w-full max-w-[440px] mx-auto flex-1 min-h-0 flex flex-col px-5 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] sm:pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-[max(1.75rem,calc(env(safe-area-inset-bottom)+1rem))]"
       >
         {/* お題 */}
         <div
           data-detail-backdrop="true"
-          className="shrink-0 px-3 mb-2 text-left"
+          className="shrink-0 pl-3 pr-14 mb-0.5 text-left"
         >
           <p className="pointer-events-none text-[11px] sm:text-xs font-bold text-white/90 leading-tight">
             お題
@@ -185,14 +185,15 @@ function PinDetailModalContent({
         {/* 中央：3D「！」ビューア＋重なりピン時の左右切替 */}
         <div
           data-detail-backdrop="true"
-          className="relative flex-1 min-h-[240px] w-full flex items-center justify-center my-1"
+          className="relative flex-1 min-h-[210px] w-full flex items-center justify-center mb-1.5"
         >
           <div
-            className="w-full h-full max-h-[410px]"
+            className="w-full h-full max-h-[395px]"
             onClick={(e) => e.stopPropagation()}
           >
             <PinDetail3DViewer
               pin={currentPin}
+              preloadPins={pins}
               isExpanded={isExpanded}
               onToggleExpanded={() => setIsExpanded((prev) => !prev)}
             />
@@ -227,6 +228,14 @@ function PinDetailModalContent({
             </>
           )}
         </div>
+
+        {/* 操作ガイド：ダブルタップで展開・折りたたみ */}
+        <p
+          data-detail-backdrop="true"
+          className="pointer-events-none shrink-0 text-center text-[11px] sm:text-xs font-normal tracking-wide text-white/75 mb-2.5"
+        >
+          {isExpanded ? "ダブルタップで折りたたみ" : "ダブルタップで展開"}
+        </p>
 
         {/* 重なりピン時のページインジケータ */}
         {hasMultiplePins && (
