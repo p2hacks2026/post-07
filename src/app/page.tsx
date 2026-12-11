@@ -1,5 +1,8 @@
+import { cookies } from "next/headers";
 import { FieldworkApp } from "@/components/FieldworkApp";
+import { OnboardingScreen } from "@/components/OnboardingScreen";
 import { getDailyTopic } from "@/lib/daily-topics";
+import { ONBOARDING_SEEN_KEY } from "@/lib/onboarding";
 
 export default async function HomePage({
   searchParams,
@@ -10,10 +13,17 @@ export default async function HomePage({
   const initialGroupId = typeof params.group === "string" ? params.group : null;
   const initialDailyTopic = getDailyTopic();
 
+  // 一度見たユーザーはサーバー側で判定し、オンボーディングを描画しない（チラつき防止）
+  const cookieStore = await cookies();
+  const hasSeenOnboarding = cookieStore.get(ONBOARDING_SEEN_KEY)?.value === "1";
+
   return (
-    <FieldworkApp
-      initialGroupId={initialGroupId}
-      initialDailyTopic={initialDailyTopic}
-    />
+    <>
+      <FieldworkApp
+        initialGroupId={initialGroupId}
+        initialDailyTopic={initialDailyTopic}
+      />
+      <OnboardingScreen initialVisible={!hasSeenOnboarding} />
+    </>
   );
 }
