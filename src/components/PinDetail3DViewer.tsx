@@ -7,8 +7,14 @@ import type { PinWithProfile } from "@/types/database";
 
 interface PinDetail3DViewerProps {
   pin: PinWithProfile;
+  preloadPins?: PinWithProfile[];
   isExpanded: boolean;
   onToggleExpanded: () => void;
+}
+
+interface ViewerController {
+  applyPin: (pin: PinWithProfile, expanded: boolean) => void;
+  preloadPins: (pins: PinWithProfile[]) => void;
 }
 
 const DOUBLE_TAP_MAX_INTERVAL_MS = 340;
@@ -82,10 +88,14 @@ function computeUnfoldedSize(imgAspect: number): {
 
 export function PinDetail3DViewer({
   pin,
+  preloadPins,
   isExpanded,
   onToggleExpanded,
 }: PinDetail3DViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<ViewerController | null>(null);
+  const initialPinRef = useRef(pin);
+  const initialPreloadPinsRef = useRef(preloadPins);
   const isExpandedRef = useRef(isExpanded);
   const onToggleExpandedRef = useRef(onToggleExpanded);
 
@@ -119,9 +129,10 @@ export function PinDetail3DViewer({
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
+    renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    container.innerHTML = "";
-    container.appendChild(renderer.domElement);
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.background = "transparent";
 
     // ライティング
     scene.add(new THREE.AmbientLight(0xffffff, 1.95));
@@ -153,38 +164,85 @@ export function PinDetail3DViewer({
     );
 
     let disposed = false;
-    const primaryUrl = pin.image_url || pin.thumbnail_url || "";
-    const fallbackUrl =
-      pin.thumbnail_url && pin.thumbnail_url !== primaryUrl
-        ? pin.thumbnail_url
-        : "";
+    let pinLoadSeq = 0;
+    const loadedImages = new Map<string, HTMLImageElement>();
+    const preloadingUrls = new Set<string>();
 
-    const loadPhotoIntoTexture = (url: string, allowFallback: boolean) => {
-      if (!url) return;
+    const drawPhotoToCanvas = (img: HTMLImageElement) => {
+      const naturalW = img.naturalWidth || img.width || 1;
+      const naturalH = img.naturalHeight || img.height || 1;
+      imageAspect = naturalW / naturalH;
+      if (photoCtx) {
+        photoCtx.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
+        photoCtx.drawImage(img, 0, 0, photoCanvas.width, photoCanvas.height);
+        photoTexture.needsUpdate = true;
+      }
+    };
+
+    const preloadImageUrl = (url: string) => {
+      if (!url || loadedImages.has(url) || preloadingUrls.has(url)) return;
+      preloadingUrls.add(url);
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.onload = () => {
+        preloadingUrls.delete(url);
         if (disposed) return;
-        const naturalW = img.naturalWidth || img.width || 1;
-        const naturalH = img.naturalHeight || img.height || 1;
-        imageAspect = naturalW / naturalH;
-
-        if (photoCtx) {
-          photoCtx.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
-          photoCtx.drawImage(img, 0, 0, photoCanvas.width, photoCanvas.height);
-          photoTexture.needsUpdate = true;
-        }
+        loadedImages.set(url, img);
       };
       img.onerror = () => {
-        if (disposed) return;
-        if (allowFallback && fallbackUrl) {
-          loadPhotoIntoTexture(fallbackUrl, false);
-        }
+        preloadingUrls.delete(url);
       };
       img.src = url;
     };
 
-    loadPhotoIntoTexture(primaryUrl, true);
+    const loadPhotoForPin = (
+      primaryUrl: string,
+      fallbackUrl: string,
+      seq: number
+    ) => {
+      const cachedPrimary = primaryUrl ? loadedImages.get(primaryUrl) : undefined;
+      if (cachedPrimary) {
+        drawPhotoToCanvas(cachedPrimary);
+        return;
+      }
+
+      const cachedFallback = fallbackUrl
+        ? loadedImages.get(fallbackUrl)
+        : undefined;
+      if (cachedFallback) {
+        drawPhotoToCanvas(cachedFallback);
+      } else if (photoCtx) {
+        photoCtx.fillStyle = "#27272a";
+        photoCtx.fillRect(0, 0, photoCanvas.width, photoCanvas.height);
+        photoTexture.needsUpdate = true;
+      }
+
+      const fetchIntoTexture = (url: string, allowFallback: boolean) => {
+        if (!url) return;
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          if (disposed) return;
+          loadedImages.set(url, img);
+          if (seq !== pinLoadSeq) return;
+          drawPhotoToCanvas(img);
+        };
+        img.onerror = () => {
+          if (disposed || seq !== pinLoadSeq) return;
+          if (allowFallback && fallbackUrl) {
+            const existingFallback = loadedImages.get(fallbackUrl);
+            if (existingFallback) {
+              drawPhotoToCanvas(existingFallback);
+            } else {
+              fetchIntoTexture(fallbackUrl, false);
+            }
+          }
+        };
+        img.src = url;
+      };
+
+      fetchIntoTexture(primaryUrl, true);
+    };
 
     const pivotGroup = new THREE.Group();
     scene.add(pivotGroup);
@@ -195,18 +253,16 @@ export function PinDetail3DViewer({
     pivotGroup.add(avatarGroup);
 
     const sphereRadius = 0.5;
-    const avatarTex = textureManager.getAvatarTexture(
-      pin.profiles?.icon_url ?? null,
-      pin.profiles?.name ?? "U"
-    );
+    const initialPin = initialPinRef.current;
+    const sphereMaterial = new THREE.MeshBasicMaterial({
+      map: textureManager.getAvatarTexture(
+        initialPin.profiles?.icon_url ?? null,
+        initialPin.profiles?.name ?? "U"
+      ),
+    });
     const sphereGeo = new THREE.SphereGeometry(sphereRadius, 48, 48);
     sphereGeo.rotateY(-Math.PI / 2);
-    const sphereMesh = new THREE.Mesh(
-      sphereGeo,
-      new THREE.MeshBasicMaterial({
-        map: avatarTex,
-      })
-    );
+    const sphereMesh = new THREE.Mesh(sphereGeo, sphereMaterial);
     avatarGroup.add(sphereMesh);
 
     // 上部直方体（「！」の縦棒：展開図配列 左→正面→右→背面）
@@ -421,11 +477,7 @@ export function PinDetail3DViewer({
     let lastFrameTime = performance.now();
     let rafId = 0;
 
-    const animate = (now: number) => {
-      rafId = requestAnimationFrame(animate);
-      const dtSec = Math.min((now - lastFrameTime) / 1000, 0.05);
-      lastFrameTime = now;
-
+    const renderFrame = (now: number, dtSec: number) => {
       const expandedNow = isExpandedRef.current;
       if (expandedNow !== prevExpanded) {
         prevExpanded = expandedNow;
@@ -544,24 +596,119 @@ export function PinDetail3DViewer({
       renderer.render(scene, camera);
     };
 
+    const applyPin = (nextPin: PinWithProfile, expanded: boolean) => {
+      pinLoadSeq += 1;
+      const seq = pinLoadSeq;
+
+      const primaryUrl = nextPin.image_url || nextPin.thumbnail_url || "";
+      const fallbackUrl =
+        nextPin.thumbnail_url && nextPin.thumbnail_url !== primaryUrl
+          ? nextPin.thumbnail_url
+          : "";
+      loadPhotoForPin(primaryUrl, fallbackUrl, seq);
+
+      const nextAvatarTex = textureManager.getAvatarTexture(
+        nextPin.profiles?.icon_url ?? null,
+        nextPin.profiles?.name ?? "U"
+      );
+      if (sphereMaterial.map !== nextAvatarTex) {
+        sphereMaterial.map = nextAvatarTex;
+        sphereMaterial.needsUpdate = true;
+      }
+
+      prevExpanded = expanded;
+      isExpandedRef.current = expanded;
+      transitionDir = 0;
+      transitionElapsed = 0;
+      foldSide = expanded ? 0 : 1;
+      foldBack = expanded ? 0 : 1;
+      transitionStartFoldSide = foldSide;
+      transitionStartFoldBack = foldBack;
+      transitionProgress = (foldSide + foldBack) * 0.5;
+
+      isDragging = false;
+      activePointerId = null;
+      lastTapTime = 0;
+      velocityY = 0;
+      targetRotY = expanded ? 0 : -0.35;
+      targetRotX = expanded ? 0 : 0.04;
+      currentRotY = targetRotY;
+      currentRotX = targetRotX;
+      currentCameraY = 2.68;
+      currentCameraZ = getCameraZ(containerAspect, expanded);
+
+      renderFrame(performance.now(), 0);
+    };
+
+    const preloadPinList = (pins: PinWithProfile[]) => {
+      for (const item of pins) {
+        if (item.image_url) preloadImageUrl(item.image_url);
+        if (item.thumbnail_url) preloadImageUrl(item.thumbnail_url);
+        textureManager.getAvatarTexture(
+          item.profiles?.icon_url ?? null,
+          item.profiles?.name ?? "U"
+        );
+      }
+    };
+
+    controllerRef.current = {
+      applyPin,
+      preloadPins: preloadPinList,
+    };
+
+    if (initialPreloadPinsRef.current) {
+      preloadPinList(initialPreloadPinsRef.current);
+    }
+    applyPin(initialPin, isExpandedRef.current);
+
+    // 初回描画済みの状態で DOM に追加し、未描画フレームの白フラッシュを防ぐ
+    container.innerHTML = "";
+    container.appendChild(renderer.domElement);
+
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      const dtSec = Math.min((now - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = now;
+      renderFrame(now, dtSec);
+    };
+
     rafId = requestAnimationFrame(animate);
 
     return () => {
       disposed = true;
+      controllerRef.current = null;
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointermove", handlePointerMove);
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
       renderer.domElement.removeEventListener("pointercancel", handlePointerUp);
+      // DOM から外してから WebGL コンテキストを解放し、終了時の白フラッシュを防ぐ
+      container.innerHTML = "";
       disposeObjectTree(pivotGroup);
       photoTexture.dispose();
       textureManager.dispose();
-      renderer.dispose();
       renderer.forceContextLoss();
-      container.innerHTML = "";
+      renderer.dispose();
+      loadedImages.clear();
+      preloadingUrls.clear();
     };
+  }, []);
+
+  const prevPinIdRef = useRef(pin.id);
+  useEffect(() => {
+    initialPinRef.current = pin;
+    if (prevPinIdRef.current === pin.id) return;
+    prevPinIdRef.current = pin.id;
+    controllerRef.current?.applyPin(pin, isExpandedRef.current);
   }, [pin]);
+
+  useEffect(() => {
+    initialPreloadPinsRef.current = preloadPins;
+    if (preloadPins && preloadPins.length > 0) {
+      controllerRef.current?.preloadPins(preloadPins);
+    }
+  }, [preloadPins]);
 
   return (
     <div
