@@ -104,7 +104,7 @@ begin
     'グループ作成の回数制限に達しました。しばらく時間をおいてお試しください'
   );
 
-  v_name := trim(regexp_replace(coalesce(p_name, ''), E'[\\x00-\\x1F\\x7F]', '', 'g'));
+  v_name := trim(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]]', '', 'g'));
   if char_length(v_name) < 1 or char_length(v_name) > 50 then
     raise exception 'グループ名は1〜50文字で入力してください';
   end if;
@@ -463,7 +463,7 @@ begin
     'グループ名変更の回数制限に達しました。しばらく時間をおいてお試しください'
   );
 
-  v_name := trim(regexp_replace(coalesce(p_name, ''), E'[\\x00-\\x1F\\x7F]', '', 'g'));
+  v_name := trim(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]]', '', 'g'));
   if char_length(v_name) < 1 or char_length(v_name) > 50 then
     raise exception 'グループ名は1〜50文字で入力してください';
   end if;
@@ -514,7 +514,7 @@ begin
     'プロフィール更新の回数制限に達しました。しばらく時間をおいてお試しください'
   );
 
-  v_name := trim(regexp_replace(coalesce(p_name, ''), E'[\\x00-\\x1F\\x7F]', '', 'g'));
+  v_name := trim(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]]', '', 'g'));
   if char_length(v_name) < 1 or char_length(v_name) > 50 then
     raise exception '表示名は1〜50文字で入力してください';
   end if;

@@ -18,8 +18,12 @@ set public = false
 where id = 'avatars';
 
 -- ============================================================================
--- 3. 既存の profiles.icon_url / profiles.name を正規化
+-- 3. 旧 CHECK 制約・旧 1引数関数を先に削除し、既存の profiles を正規化
 -- ============================================================================
+alter table public.profiles drop constraint if exists profiles_icon_url_valid;
+alter table public.profiles drop constraint if exists profiles_name_length;
+drop function if exists public.is_valid_profile_icon_url(text);
+
 update public.profiles
 set icon_url = split_part(
   regexp_replace(
@@ -37,7 +41,7 @@ update public.profiles
 set name = coalesce(
   nullif(
     left(
-      trim(regexp_replace(coalesce(name, ''), E'[\\x00-\\x1F\\x7F]', '', 'g')),
+      trim(regexp_replace(coalesce(name, ''), '[[:cntrl:]]', '', 'g')),
       50
     ),
     ''
@@ -48,7 +52,7 @@ where name is null
    or name <> coalesce(
      nullif(
        left(
-         trim(regexp_replace(coalesce(name, ''), E'[\\x00-\\x1F\\x7F]', '', 'g')),
+         trim(regexp_replace(coalesce(name, ''), '[[:cntrl:]]', '', 'g')),
          50
        ),
        ''
@@ -79,7 +83,7 @@ as $$
         or url ~ '^https://lh[0-9]*\.googleusercontent\.com/[^\s"''<>]+$'
       )
     );
- $$;
+$$;
 
 revoke all on function public.is_valid_profile_icon_url(text, uuid) from public, anon, authenticated;
 grant execute on function public.is_valid_profile_icon_url(text, uuid) to authenticated, service_role;
@@ -90,15 +94,10 @@ set icon_url = null
 where icon_url is not null
   and not public.is_valid_profile_icon_url(icon_url, id);
 
--- 旧 CHECK 制約・旧 1引数関数を差し替え
-alter table public.profiles drop constraint if exists profiles_icon_url_valid;
-drop function if exists public.is_valid_profile_icon_url(text);
-
 alter table public.profiles
   add constraint profiles_icon_url_valid
   check (public.is_valid_profile_icon_url(icon_url, id));
 
-alter table public.profiles drop constraint if exists profiles_name_length;
 alter table public.profiles
   add constraint profiles_name_length
   check (char_length(name) <= 50 and char_length(trim(name)) between 1 and 50);
@@ -160,8 +159,8 @@ declare
   v_icon_url text;
 begin
   v_raw_name := coalesce(
-    nullif(trim(regexp_replace(coalesce(new.raw_user_meta_data ->> 'full_name', ''), E'[\\x00-\\x1F\\x7F]', '', 'g')), ''),
-    nullif(trim(regexp_replace(coalesce(new.raw_user_meta_data ->> 'name', ''), E'[\\x00-\\x1F\\x7F]', '', 'g')), ''),
+    nullif(trim(regexp_replace(coalesce(new.raw_user_meta_data ->> 'full_name', ''), '[[:cntrl:]]', '', 'g')), ''),
+    nullif(trim(regexp_replace(coalesce(new.raw_user_meta_data ->> 'name', ''), '[[:cntrl:]]', '', 'g')), ''),
     'フィールドワーカー'
   );
   v_name := coalesce(nullif(left(v_raw_name, 50), ''), 'フィールドワーカー');
@@ -209,7 +208,7 @@ begin
     raise exception 'プロフィールを更新するにはログインが必要です';
   end if;
 
-  v_name := trim(regexp_replace(coalesce(p_name, ''), E'[\\x00-\\x1F\\x7F]', '', 'g'));
+  v_name := trim(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]]', '', 'g'));
   if char_length(v_name) < 1 or char_length(v_name) > 50 then
     raise exception '表示名は1〜50文字で入力してください';
   end if;
