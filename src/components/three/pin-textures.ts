@@ -1,10 +1,15 @@
 import * as THREE from "three";
 import type { PinWithProfile } from "@/types/database";
 
+/** 読み込みに失敗した URL を再試行しない期間（ミリ秒） */
+const FAILED_URL_RETRY_COOLDOWN_MS = 60_000;
+
 export class PinTextureManager {
   private textureCache = new Map<string, THREE.Texture>();
   private imageCache = new Map<string, HTMLImageElement>();
   private loadingUrls = new Set<string>();
+  /** 失敗した URL → 失敗時刻。429 等で無限に再リクエストしないために保持する */
+  private failedUrls = new Map<string, number>();
   private imageVersion = 0;
   private onTextureUpdate: () => void;
 
@@ -16,10 +21,23 @@ export class PinTextureManager {
     return this.imageVersion;
   }
 
+  private markFailed(url: string): void {
+    this.failedUrls.set(url, Date.now());
+  }
+
+  private isInFailureCooldown(url: string): boolean {
+    const failedAt = this.failedUrls.get(url);
+    if (failedAt === undefined) return false;
+    if (Date.now() - failedAt < FAILED_URL_RETRY_COOLDOWN_MS) return true;
+    this.failedUrls.delete(url);
+    return false;
+  }
+
   public getOrLoadImage(url: string): HTMLImageElement | null {
     if (!url) return null;
     const cached = this.imageCache.get(url);
     if (cached) return cached;
+    if (this.isInFailureCooldown(url)) return null;
     if (!this.loadingUrls.has(url)) {
       this.loadingUrls.add(url);
       const img = new Image();
@@ -32,6 +50,7 @@ export class PinTextureManager {
       };
       img.onerror = () => {
         this.loadingUrls.delete(url);
+        this.markFailed(url);
       };
       img.src = url;
     }
@@ -87,6 +106,7 @@ export class PinTextureManager {
           this.onTextureUpdate();
         }
       };
+      img.onerror = () => this.markFailed(url);
       img.src = url;
     }
     return texture;
@@ -121,6 +141,7 @@ export class PinTextureManager {
           this.onTextureUpdate();
         }
       };
+      img.onerror = () => this.markFailed(url);
       img.src = url;
     }
     return texture;
@@ -201,13 +222,14 @@ export class PinTextureManager {
     drawStrip();
     displayPins.forEach((pin) => {
       const url = pin.thumbnail_url || pin.image_url;
-      if (url && !this.imageCache.has(url)) {
+      if (url && !this.imageCache.has(url) && !this.isInFailureCooldown(url)) {
         const img = new Image();
         img.crossOrigin = "anonymous";
         img.onload = () => {
           this.imageCache.set(url, img);
           drawStrip();
         };
+        img.onerror = () => this.markFailed(url);
         img.src = url;
       }
     });
@@ -240,7 +262,7 @@ export class PinTextureManager {
     texture.colorSpace = THREE.SRGBColorSpace;
     this.textureCache.set(cacheKey, texture);
 
-    if (iconUrl) {
+    if (iconUrl && !this.isInFailureCooldown(iconUrl)) {
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.onload = () => {
@@ -257,6 +279,7 @@ export class PinTextureManager {
         texture.needsUpdate = true;
         this.onTextureUpdate();
       };
+      img.onerror = () => this.markFailed(iconUrl);
       img.src = iconUrl;
     }
     return texture;
