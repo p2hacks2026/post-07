@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { LocateFixed, User, UserRound } from "lucide-react";
 import { FieldworkMap } from "@/components/FieldworkMap";
 import { GroupModal, type GroupModalMode } from "@/components/GroupModal";
@@ -375,7 +381,9 @@ export function FieldworkApp({
         .maybeSingle();
 
       if (existing) {
-        const avatarMap = await resolveAvatarUrls(supabase, [existing.icon_url]);
+        const avatarMap = await resolveAvatarUrls(supabase, [
+          existing.icon_url,
+        ]);
         setProfile({
           ...existing,
           icon_path: normalizeStoredIconValue(existing.icon_url),
@@ -709,9 +717,7 @@ export function FieldworkApp({
         })
         .filter(
           (pin) =>
-            pin.is_public ||
-            pin.user_id === userId ||
-            pin.group_ids.length > 0,
+            pin.is_public || pin.user_id === userId || pin.group_ids.length > 0,
         );
 
     if (supabaseReady && !groupId.startsWith("demo-")) {
@@ -853,7 +859,7 @@ export function FieldworkApp({
                   <User className="w-6 h-6 text-[#F7C143]" />
                 )
               ) : (
-                <UserRound className="w-6 h-6 text-zinc-400" />
+                <UserRound className="w-6 h-6 text-[#F58220]" />
               )}
             </span>
           </button>
@@ -988,9 +994,7 @@ export function FieldworkApp({
         isSupabaseReady={supabaseReady}
         userId={userId}
         demoGroups={demoGroups}
-        onClose={() =>
-          setGroupModal((prev) => ({ ...prev, isOpen: false }))
-        }
+        onClose={() => setGroupModal((prev) => ({ ...prev, isOpen: false }))}
         onGroupCreated={handleGroupCreated}
         onGroupJoined={handleGroupJoined}
         onGroupLeft={handleGroupRemoved}
