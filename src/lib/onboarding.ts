@@ -4,6 +4,13 @@ export const ONBOARDING_SEEN_KEY = "fw_onboarding_seen";
 /** 「はじめる前に」の注意事項に同意したかどうかを記録するキー（Cookie / localStorage 共通） */
 export const NOTICE_AGREED_KEY = "fw_notice_agreed";
 
+/** 初回投稿メモ画面のダブルタップ展開ガイド完了フラグのキー接頭辞 */
+export const MEMO_DOUBLE_TAP_HINT_KEY_PREFIX = "fw_hint_memo_double_tap";
+
+/** 初回他人の投稿詳細画面のダブルタップ展開ガイド完了フラグのキー接頭辞 */
+export const DETAIL_OTHER_DOUBLE_TAP_HINT_KEY_PREFIX =
+  "fw_hint_detail_other_double_tap";
+
 /** Cookie の有効期限（1年） */
 const FLAG_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
@@ -33,6 +40,31 @@ export function hasFlagInLocalStorage(key: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** ユーザーID別（未ログイン時は guest）のダブルタップガイド用キーを返す */
+export function getDoubleTapHintStorageKey(
+  prefix: string,
+  userId: string | null,
+): string {
+  const scope = userId && userId.trim().length > 0 ? userId.trim() : "guest";
+  return `${prefix}:${scope}`;
+}
+
+/** 指定のダブルタップガイドを完了済みか判定する */
+export function hasCompletedDoubleTapHint(
+  prefix: string,
+  userId: string | null,
+): boolean {
+  return hasFlagInLocalStorage(getDoubleTapHintStorageKey(prefix, userId));
+}
+
+/** 指定のダブルタップガイドを完了済みとして記録する */
+export function markDoubleTapHintCompleted(
+  prefix: string,
+  userId: string | null,
+): void {
+  setFlagLocalStorage(getDoubleTapHintStorageKey(prefix, userId));
 }
 
 /** Supabase の認証 Cookie が存在するか（表示制御用の簡易判定。認可には使わないこと） */

@@ -5,17 +5,22 @@ import * as THREE from "three";
 import { PinTextureManager } from "@/components/three/pin-textures";
 import type { PinWithProfile } from "@/types/database";
 
+export type PinViewerItem = Pick<
+  PinWithProfile,
+  "id" | "image_url" | "thumbnail_url" | "profiles"
+>;
+
 interface PinDetail3DViewerProps {
-  pin: PinWithProfile;
-  preloadPins?: PinWithProfile[];
+  pin: PinViewerItem;
+  preloadPins?: PinViewerItem[];
   isExpanded: boolean;
   onToggleExpanded: () => void;
 }
 
 interface ViewerController {
-  applyPin: (pin: PinWithProfile, expanded: boolean) => void;
-  updatePinPhoto: (pin: PinWithProfile) => void;
-  preloadPins: (pins: PinWithProfile[]) => void;
+  applyPin: (pin: PinViewerItem, expanded: boolean) => void;
+  updatePinPhoto: (pin: PinViewerItem) => void;
+  preloadPins: (pins: PinViewerItem[]) => void;
 }
 
 const DOUBLE_TAP_MAX_INTERVAL_MS = 340;
@@ -184,7 +189,9 @@ export function PinDetail3DViewer({
       if (!url || loadedImages.has(url) || preloadingUrls.has(url)) return;
       preloadingUrls.add(url);
       const img = new Image();
-      img.crossOrigin = "anonymous";
+      if (!url.startsWith("blob:") && !url.startsWith("data:")) {
+        img.crossOrigin = "anonymous";
+      }
       img.onload = () => {
         preloadingUrls.delete(url);
         if (disposed) return;
@@ -221,7 +228,9 @@ export function PinDetail3DViewer({
       const fetchIntoTexture = (url: string, allowFallback: boolean) => {
         if (!url) return;
         const img = new Image();
-        img.crossOrigin = "anonymous";
+        if (!url.startsWith("blob:") && !url.startsWith("data:")) {
+          img.crossOrigin = "anonymous";
+        }
         img.onload = () => {
           if (disposed) return;
           loadedImages.set(url, img);
@@ -344,8 +353,11 @@ export function PinDetail3DViewer({
     const getCameraZ = (aspect: number, expanded: boolean) => {
       const safeAspect = Math.max(aspect, 0.4);
       if (expanded) {
-        const { width: unfoldedW } = computeUnfoldedSize(imageAspect);
-        return Math.max(6.8, (unfoldedW * 1.24) / (0.7279 * safeAspect));
+        const { width: unfoldedW, height: unfoldedH } =
+          computeUnfoldedSize(imageAspect);
+        const fitWidthZ = (unfoldedW * 1.24) / (0.7279 * safeAspect);
+        const fitHeightZ = ((1.6 + unfoldedH) * 1.08) / 0.7279;
+        return Math.max(6.8, fitWidthZ, fitHeightZ);
       }
       return Math.max(7.2, 2.7 / safeAspect);
     };
@@ -597,7 +609,7 @@ export function PinDetail3DViewer({
       renderer.render(scene, camera);
     };
 
-    const applyPin = (nextPin: PinWithProfile, expanded: boolean) => {
+    const applyPin = (nextPin: PinViewerItem, expanded: boolean) => {
       pinLoadSeq += 1;
       const seq = pinLoadSeq;
 
@@ -641,7 +653,7 @@ export function PinDetail3DViewer({
       renderFrame(performance.now(), 0);
     };
 
-    const updatePinPhoto = (nextPin: PinWithProfile) => {
+    const updatePinPhoto = (nextPin: PinViewerItem) => {
       pinLoadSeq += 1;
       const seq = pinLoadSeq;
       const primaryUrl = nextPin.image_url || nextPin.thumbnail_url || "";
@@ -652,7 +664,7 @@ export function PinDetail3DViewer({
       loadPhotoForPin(primaryUrl, fallbackUrl, seq);
     };
 
-    const preloadPinList = (pins: PinWithProfile[]) => {
+    const preloadPinList = (pins: PinViewerItem[]) => {
       for (const item of pins) {
         if (item.image_url) preloadImageUrl(item.image_url);
         if (item.thumbnail_url) preloadImageUrl(item.thumbnail_url);
