@@ -16,7 +16,13 @@ const geistMono = Geist_Mono({
 const DEFAULT_SITE_URL = "https://post-07.vercel.app";
 
 function resolveMetadataBase(): URL {
+  const previewUrl =
+    process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : undefined;
+
   const candidates = [
+    previewUrl,
     process.env.NEXT_PUBLIC_APP_URL,
     process.env.NEXT_PUBLIC_SITE_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL
