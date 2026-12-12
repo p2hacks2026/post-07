@@ -11,6 +11,9 @@ export const MEMO_DOUBLE_TAP_HINT_KEY_PREFIX = "fw_hint_memo_double_tap";
 export const DETAIL_OTHER_DOUBLE_TAP_HINT_KEY_PREFIX =
   "fw_hint_detail_other_double_tap";
 
+/** 複数メモ初回表示時のめくりガイド完了フラグのキー接頭辞 */
+export const MEMO_PEEL_HINT_KEY_PREFIX = "fw_hint_memo_peel";
+
 /** Cookie の有効期限（1年） */
 const FLAG_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
@@ -42,7 +45,7 @@ export function hasFlagInLocalStorage(key: string): boolean {
   }
 }
 
-/** ユーザーID別（未ログイン時は guest）のダブルタップガイド用キーを返す */
+/** ユーザーID別（未ログイン時は guest）の操作ガイド用キーを返す */
 export function getDoubleTapHintStorageKey(
   prefix: string,
   userId: string | null,
@@ -51,7 +54,7 @@ export function getDoubleTapHintStorageKey(
   return `${prefix}:${scope}`;
 }
 
-/** 指定のダブルタップガイドを完了済みか判定する */
+/** 指定の操作ガイドを完了済みか判定する */
 export function hasCompletedDoubleTapHint(
   prefix: string,
   userId: string | null,
@@ -59,12 +62,22 @@ export function hasCompletedDoubleTapHint(
   return hasFlagInLocalStorage(getDoubleTapHintStorageKey(prefix, userId));
 }
 
-/** 指定のダブルタップガイドを完了済みとして記録する */
+/** 指定の操作ガイドを完了済みとして記録する */
 export function markDoubleTapHintCompleted(
   prefix: string,
   userId: string | null,
 ): void {
   setFlagLocalStorage(getDoubleTapHintStorageKey(prefix, userId));
+}
+
+/** 複数メモめくりガイドを完了済みか判定する */
+export function hasCompletedMemoPeelHint(userId: string | null): boolean {
+  return hasCompletedDoubleTapHint(MEMO_PEEL_HINT_KEY_PREFIX, userId);
+}
+
+/** 複数メモめくりガイドを完了済みとして記録する */
+export function markMemoPeelHintCompleted(userId: string | null): void {
+  markDoubleTapHintCompleted(MEMO_PEEL_HINT_KEY_PREFIX, userId);
 }
 
 /** Supabase の認証 Cookie が存在するか（表示制御用の簡易判定。認可には使わないこと） */
