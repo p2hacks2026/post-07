@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { LocateFixed, User, UserRound } from "lucide-react";
 import { FieldworkMap } from "@/components/FieldworkMap";
 import { GroupSettingsPopover } from "@/components/GroupSettingsPopover";
@@ -367,7 +373,9 @@ export function FieldworkApp({
         .maybeSingle();
 
       if (existing) {
-        const avatarMap = await resolveAvatarUrls(supabase, [existing.icon_url]);
+        const avatarMap = await resolveAvatarUrls(supabase, [
+          existing.icon_url,
+        ]);
         setProfile({
           ...existing,
           icon_path: normalizeStoredIconValue(existing.icon_url),
@@ -838,7 +846,7 @@ export function FieldworkApp({
                   <User className="w-6 h-6 text-[#F7C143]" />
                 )
               ) : (
-                <UserRound className="w-6 h-6 text-zinc-400" />
+                <UserRound className="w-6 h-6 text-[#F58220]" />
               )}
             </span>
           </button>
