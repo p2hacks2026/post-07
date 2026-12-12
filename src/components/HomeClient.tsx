@@ -8,6 +8,7 @@ import type { ActiveTopicState } from "@/lib/daily-topics";
 
 interface HomeClientProps {
   initialGroupId: string | null;
+  initialAuthError?: string | null;
   initialTopicState: ActiveTopicState;
   initialShowBeforeStart: boolean;
   initialShowOnboarding: boolean;
@@ -15,6 +16,7 @@ interface HomeClientProps {
 
 export function HomeClient({
   initialGroupId,
+  initialAuthError = null,
   initialTopicState,
   initialShowBeforeStart,
   initialShowOnboarding,
@@ -36,6 +38,7 @@ export function HomeClient({
     <>
       <FieldworkApp
         initialGroupId={initialGroupId}
+        initialAuthError={initialAuthError}
         initialTopicState={initialTopicState}
         enableGeolocation={enableGeolocation}
       />
