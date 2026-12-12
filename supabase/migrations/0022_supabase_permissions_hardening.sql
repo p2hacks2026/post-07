@@ -35,3 +35,61 @@ begin
   end if;
 end $$;
 
+-- ============================================================================
+-- 3. pin_comments の削除権限拡張 & グループ脱退・強制退出時のコメント自動クリーンアップ
+-- ============================================================================
+drop policy if exists "pin_comments_delete_own" on public.pin_comments;
+create policy "pin_comments_delete_own"
+  on public.pin_comments
+  for delete
+  to authenticated
+  using (
+    auth.uid() = user_id
+    or public.is_pin_owner(pin_id)
+  );
+
+create or replace function public.cleanup_member_pin_groups_on_leave()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- 1) 脱退・強制退出したメンバーがそのグループに共有していたピン紐付けを解除
+  delete from public.pin_groups pg
+  using public.pins p
+  where pg.pin_id = p.id
+    and pg.group_id = old.group_id
+    and p.user_id = old.user_id;
+
+  -- 2) 脱退・強制退出したメンバーがそのグループの非公開ピンに残していたコメントを削除
+  --    （他に参加中のグループでも共有されているピンや全体公開ピンは対象外）
+  delete from public.pin_comments pc
+  using public.pins p
+  where pc.pin_id = p.id
+    and pc.user_id = old.user_id
+    and p.user_id <> old.user_id
+    and p.is_public = false
+    and exists (
+      select 1
+      from public.pin_groups pg_target
+      where pg_target.pin_id = p.id
+        and pg_target.group_id = old.group_id
+    )
+    and not exists (
+      select 1
+      from public.pin_groups pg_other
+      join public.group_members gm_other
+        on gm_other.group_id = pg_other.group_id
+      where pg_other.pin_id = p.id
+        and pg_other.group_id <> old.group_id
+        and gm_other.user_id = old.user_id
+    );
+
+  return old;
+end;
+$$;
+
+revoke all on function public.cleanup_member_pin_groups_on_leave() from public, anon, authenticated;
+
+
