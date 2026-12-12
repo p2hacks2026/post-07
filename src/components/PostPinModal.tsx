@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Bookmark, Loader2 } from "lucide-react";
 import {
   CameraCaptureView,
   type CapturedPhoto,
@@ -13,6 +13,11 @@ import {
 import { ExclamationPin3DCanvas } from "@/components/ExclamationPin3DCanvas";
 import { PostCaptureStage } from "@/components/PostCaptureStage";
 import { DEFAULT_TOPIC_LABEL } from "@/lib/daily-topics";
+import {
+  savePinDraft,
+  type DraftResumeStep,
+  type PinDraft,
+} from "@/lib/pin-drafts";
 import { createClient } from "@/lib/supabase/client";
 import {
   PIN_IMAGES_BUCKET,
@@ -30,6 +35,7 @@ interface PostPinModalProps {
   isOpen: boolean;
   onClose: () => void;
   userId: string | null;
+  draftOwnerKey: string | null;
   profile: ProfileRow | null;
   dailyTopic: string;
   dailyTopicLabel?: string;
@@ -37,7 +43,13 @@ interface PostPinModalProps {
   defaultCenter: { lat: number; lng: number };
   myGroups: GroupWithRole[];
   activeScope: MapScope;
-  onPinCreated: (newPin: PinWithProfile) => void;
+  initialDraft?: PinDraft | null;
+  initialDraftPreviewUrl?: string | null;
+  onDraftSaved?: (savedDraft: PinDraft) => void;
+  onPinCreated: (
+    newPin: PinWithProfile,
+    consumedDraftId?: string | null
+  ) => void;
 }
 
 type PostFlowStep = "camera" | "animate" | "memo" | "share";
@@ -59,12 +71,13 @@ function SelectionCircle({ selected }: { selected: boolean }) {
 
 export function PostPinModal(props: PostPinModalProps) {
   if (!props.isOpen) return null;
-  return <PostPinFlow {...props} />;
+  return <PostPinFlow key={props.initialDraft?.id ?? "new"} {...props} />;
 }
 
 function PostPinFlow({
   onClose,
   userId,
+  draftOwnerKey,
   profile,
   dailyTopic,
   dailyTopicLabel = DEFAULT_TOPIC_LABEL,
@@ -72,48 +85,66 @@ function PostPinFlow({
   defaultCenter,
   myGroups,
   activeScope,
+  initialDraft = null,
+  initialDraftPreviewUrl = null,
+  onDraftSaved,
   onPinCreated,
 }: PostPinModalProps) {
-  const [step, setStep] = useState<PostFlowStep>("camera");
-  const [capturedPhoto, setCapturedPhoto] = useState<CapturedPhoto | null>(
-    null
+  const [step, setStep] = useState<PostFlowStep>(() =>
+    initialDraft && initialDraftPreviewUrl ? initialDraft.lastStep : "camera"
   );
-  const previewUrlRef = useRef<string | null>(null);
+  const [capturedPhoto, setCapturedPhoto] = useState<CapturedPhoto | null>(() =>
+    initialDraft && initialDraftPreviewUrl
+      ? {
+          origBlob: initialDraft.origBlob,
+          thumbBlob: initialDraft.thumbBlob,
+          previewUrl: initialDraftPreviewUrl,
+        }
+      : null
+  );
+  // 新規撮影したプレビューURLのみ自前で管理し、下書き由来のURLは親側で破棄する
+  const ownedPreviewUrlRef = useRef<string | null>(null);
 
-  const [isPublic, setIsPublic] = useState<boolean>(
-    () => activeScope.type === "public"
+  const [isPublic, setIsPublic] = useState<boolean>(() =>
+    initialDraft ? initialDraft.isPublic : activeScope.type === "public"
   );
-  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>(() =>
-    activeScope.type === "group" &&
-    myGroups.some((g) => g.id === activeScope.groupId)
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>(() => {
+    if (initialDraft) {
+      return initialDraft.selectedGroupIds.filter((id) =>
+        myGroups.some((g) => g.id === id)
+      );
+    }
+    return activeScope.type === "group" &&
+      myGroups.some((g) => g.id === activeScope.groupId)
       ? [activeScope.groupId]
-      : []
-  );
-  const [caption, setCaption] = useState("");
+      : [];
+  });
+  const [caption, setCaption] = useState(() => initialDraft?.caption ?? "");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
-    null
+    () => (initialDraft ? initialDraft.coords : null)
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const activeCoords = coords ?? defaultCenter;
   const avatarUrl = profile?.icon_url ?? null;
   const userName = profile?.name || "ゲストワーカー";
 
-  const revokePreviewUrl = () => {
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
+  const revokeOwnedPreviewUrl = () => {
+    if (ownedPreviewUrlRef.current) {
+      URL.revokeObjectURL(ownedPreviewUrlRef.current);
+      ownedPreviewUrlRef.current = null;
     }
   };
 
   useEffect(() => {
     return () => {
-      revokePreviewUrl();
+      revokeOwnedPreviewUrl();
     };
   }, []);
 
-  useEffect(() => {
+  const fetchCurrentCoords = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
 
     navigator.geolocation.getCurrentPosition(
@@ -130,23 +161,29 @@ function PostPinFlow({
     );
   }, []);
 
+  useEffect(() => {
+    if (initialDraft) return;
+    fetchCurrentCoords();
+  }, [fetchCurrentCoords, initialDraft]);
+
   const handlePhotoCaptured = (photo: CapturedPhoto) => {
-    revokePreviewUrl();
-    previewUrlRef.current = photo.previewUrl;
+    revokeOwnedPreviewUrl();
+    ownedPreviewUrlRef.current = photo.previewUrl;
     setCapturedPhoto(photo);
     setErrorMsg(null);
     setStep("animate");
   };
 
   const handleRetake = () => {
-    revokePreviewUrl();
+    revokeOwnedPreviewUrl();
     setCapturedPhoto(null);
     setErrorMsg(null);
     setStep("camera");
+    fetchCurrentCoords();
   };
 
   const resetFormAndClose = () => {
-    revokePreviewUrl();
+    revokeOwnedPreviewUrl();
     setCapturedPhoto(null);
     setCaption("");
     setErrorMsg(null);
@@ -154,8 +191,46 @@ function PostPinFlow({
     onClose();
   };
 
+  const handleSaveDraft = async (currentStep: DraftResumeStep) => {
+    if (!capturedPhoto || !draftOwnerKey || isSubmitting || isSavingDraft) {
+      return;
+    }
+
+    if (caption.length > 1000) {
+      setErrorMsg("メモは1000文字以内で入力してください");
+      return;
+    }
+
+    setIsSavingDraft(true);
+    setErrorMsg(null);
+
+    try {
+      const saved = await savePinDraft({
+        id: initialDraft?.id,
+        ownerKey: draftOwnerKey,
+        origBlob: capturedPhoto.origBlob,
+        thumbBlob: capturedPhoto.thumbBlob,
+        caption,
+        coords: activeCoords,
+        isPublic,
+        selectedGroupIds,
+        lastStep: currentStep,
+        dailyTopic,
+        createdAt: initialDraft?.createdAt,
+      });
+      onDraftSaved?.(saved);
+      resetFormAndClose();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "下書きの保存に失敗しました"
+      );
+    } finally {
+      setIsSavingDraft(false);
+    }
+  };
+
   const handleSubmit = async () => {
-    if (!capturedPhoto || isSubmitting) return;
+    if (!capturedPhoto || isSubmitting || isSavingDraft) return;
 
     const trimmedCaption = caption.trim();
     if (trimmedCaption.length > 1000) {
@@ -169,6 +244,7 @@ function PostPinFlow({
     try {
       const { origBlob, thumbBlob } = capturedPhoto;
       const uid = crypto.randomUUID();
+      const consumedDraftId = initialDraft?.id ?? null;
 
       if (!isSupabaseReady || !userId) {
         // デモモード（ローカル即時投稿：resetFormAndCloseのrevokeとは独立したURLを発行）
@@ -193,7 +269,7 @@ function PostPinFlow({
             icon_url: profile?.icon_url ?? null,
           },
         };
-        onPinCreated(localPin);
+        onPinCreated(localPin, consumedDraftId);
         resetFormAndClose();
         return;
       }
@@ -268,7 +344,7 @@ function PostPinFlow({
             }
           : null,
       };
-      onPinCreated(createdPin);
+      onPinCreated(createdPin, consumedDraftId);
       resetFormAndClose();
     } catch (err) {
       setErrorMsg(
@@ -316,7 +392,8 @@ function PostPinFlow({
             <button
               type="button"
               onClick={handleRetake}
-              className="w-10 h-10 rounded-full border-2 border-brand-orange bg-white text-brand-orange flex items-center justify-center hover:bg-brand-orange/10 active:scale-95 transition"
+              disabled={isSavingDraft}
+              className="w-10 h-10 rounded-full border-2 border-brand-orange bg-white text-brand-orange flex items-center justify-center hover:bg-brand-orange/10 active:scale-95 transition disabled:opacity-50"
               aria-label="写真を撮り直す"
               title="写真を撮り直す"
             >
@@ -351,6 +428,12 @@ function PostPinFlow({
             </div>
           </div>
 
+          {errorMsg && (
+            <div className="shrink-0 mb-2 px-4 py-2 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700">
+              {errorMsg}
+            </div>
+          )}
+
           {/* 下部：ノート罫線風MEMOカード */}
           <div className="shrink-0 rounded-[28px] bg-white border border-zinc-200/90 shadow-[0_6px_24px_rgba(0,0,0,0.06)] px-6 pt-5 pb-4">
             <div className="flex items-center justify-between mb-1">
@@ -379,11 +462,38 @@ function PostPinFlow({
               trackInsetClassName="top-1 bottom-0 right-0"
             />
 
-            <div className="mt-2 flex justify-end">
+            <div className="mt-2 flex items-center justify-between gap-2">
+              {draftOwnerKey ? (
+                <button
+                  type="button"
+                  onClick={() => void handleSaveDraft("memo")}
+                  disabled={isSavingDraft}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-brand-orange/60 text-xs font-bold text-brand-orange hover:bg-brand-orange/5 active:scale-95 disabled:opacity-50 transition"
+                >
+                  {isSavingDraft ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>保存中...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="w-3.5 h-3.5" />
+                      <span>下書き保存</span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <span />
+              )}
+
               <button
                 type="button"
-                onClick={() => setStep("share")}
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-brand-orange hover:text-brand-orange-hover active:scale-95 transition py-1 px-2 rounded-full"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep("share");
+                }}
+                disabled={isSavingDraft}
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-brand-orange hover:text-brand-orange-hover active:scale-95 disabled:opacity-50 transition py-1 px-2 rounded-full"
               >
                 <span>{hasMemo ? "次へ" : "スキップする"}</span>
                 <ArrowRight className="w-5 h-5 stroke-[2.5]" />
@@ -410,7 +520,7 @@ function PostPinFlow({
               setErrorMsg(null);
               setStep("memo");
             }}
-            disabled={isSubmitting}
+            disabled={isSubmitting || isSavingDraft}
             className="w-11 h-11 rounded-full border-2 border-brand-orange bg-white text-brand-orange flex items-center justify-center hover:bg-brand-orange/10 active:scale-95 transition disabled:opacity-50"
             aria-label="メモ画面に戻る"
             title="メモ画面に戻る"
@@ -547,13 +657,34 @@ function PostPinFlow({
           </div>
         )}
 
-        {/* 下部：「！を共有」ボタン */}
-        <div className="shrink-0 pt-5 flex justify-center">
+        {/* 下部：「下書き保存」＋「！を共有」ボタン */}
+        <div className="shrink-0 pt-5 flex items-center justify-center gap-3">
+          {draftOwnerKey && (
+            <button
+              type="button"
+              onClick={() => void handleSaveDraft("share")}
+              disabled={isSubmitting || isSavingDraft}
+              className="inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-3.5 rounded-full bg-white border-2 border-brand-orange text-brand-orange font-extrabold text-sm hover:bg-brand-orange/5 active:scale-95 disabled:opacity-50 transition whitespace-nowrap"
+            >
+              {isSavingDraft ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>保存中...</span>
+                </>
+              ) : (
+                <>
+                  <Bookmark className="w-4 h-4" />
+                  <span>下書き保存</span>
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={isSubmitting}
-            className="min-w-[190px] inline-flex items-center justify-center gap-2 px-10 py-3.5 rounded-full bg-brand-orange text-white font-extrabold text-base shadow-lg shadow-brand-orange/30 hover:bg-brand-orange-hover active:scale-95 disabled:opacity-50 transition"
+            disabled={isSubmitting || isSavingDraft}
+            className="min-w-[156px] sm:min-w-[180px] inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-brand-orange text-white font-extrabold text-base shadow-lg shadow-brand-orange/30 hover:bg-brand-orange-hover active:scale-95 disabled:opacity-50 transition whitespace-nowrap"
           >
             {isSubmitting ? (
               <>
