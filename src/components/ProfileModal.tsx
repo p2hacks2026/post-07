@@ -314,7 +314,7 @@ function ProfileModalBody({
 
               <div className="flex flex-col items-center gap-3">
                 <label className="relative cursor-pointer group">
-                  <div className="w-20 h-20 rounded-full overflow-hidden bg-brand-orange/15 border-2 border-brand-orange flex items-center justify-center shadow-md">
+                  <div className="w-20 h-20 rounded-full overflow-hidden bg-brand-orange/15 border-2 border-brand-yellow flex items-center justify-center shadow-md">
                     {avatarPreview ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img

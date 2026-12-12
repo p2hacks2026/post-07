@@ -6,7 +6,6 @@ import {
   Link2,
   Loader2,
   Plus,
-  Settings2,
   User,
   X,
 } from "lucide-react";
@@ -53,7 +52,6 @@ interface GroupSwitcherProps {
   onSelectScope: (scope: MapScope) => void;
   onGroupCreated: (group: GroupWithRole) => void;
   onGroupJoined: (group: GroupWithRole) => void;
-  onOpenDetail: (group: GroupWithRole) => void;
   onRequireAuth: () => void;
 }
 
@@ -124,7 +122,6 @@ export function GroupSwitcher({
   onSelectScope,
   onGroupCreated,
   onGroupJoined,
-  onOpenDetail,
   onRequireAuth,
 }: GroupSwitcherProps) {
   const [view, setView] = useState<SwitcherView>("closed");
@@ -657,45 +654,28 @@ export function GroupSwitcher({
                     const pinCount = groupPinCounts[group.id] ?? 0;
 
                     return (
-                      <div
+                      <button
                         key={group.id}
-                        className="flex items-center gap-1 rounded-2xl hover:bg-brand-orange/10 transition"
+                        type="button"
+                        onClick={() => {
+                          onSelectScope({
+                            type: "group",
+                            groupId: group.id,
+                          });
+                          closeAll();
+                        }}
+                        className="w-full flex items-center gap-3 py-2.5 pl-1 pr-2 rounded-2xl text-left hover:bg-brand-orange/10 transition"
+                        role="menuitemradio"
+                        aria-checked={isSelected}
                       >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectScope({
-                              type: "group",
-                              groupId: group.id,
-                            });
-                            closeAll();
-                          }}
-                          className="flex-1 min-w-0 flex items-center gap-3 py-2.5 pl-1 pr-1 text-left"
-                          role="menuitemradio"
-                          aria-checked={isSelected}
-                        >
-                          <RadioDot selected={isSelected} />
-                          <span className="inline-flex items-center gap-1 min-w-0">
-                            <span className="text-[15px] font-bold text-zinc-900 truncate">
-                              {group.name}
-                            </span>
-                            <CountBadge count={pinCount} />
+                        <RadioDot selected={isSelected} />
+                        <span className="inline-flex items-center gap-1 min-w-0">
+                          <span className="text-[15px] font-bold text-zinc-900 truncate">
+                            {group.name}
                           </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            closeAll();
-                            onOpenDetail(group);
-                          }}
-                          className="p-2 rounded-xl text-zinc-400 hover:text-brand-orange hover:bg-white transition shrink-0"
-                          title={`${group.name} の共有・設定`}
-                          aria-label={`${group.name} の共有・設定`}
-                        >
-                          <Settings2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                          <CountBadge count={pinCount} />
+                        </span>
+                      </button>
                     );
                   })}
 
@@ -711,9 +691,10 @@ export function GroupSwitcher({
 
           {view === "list" ? (
             <button
+              key="group-switcher-close"
               type="button"
               onClick={closeAll}
-              className="w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-brand-orange shadow-[0_4px_14px_rgba(0,0,0,0.14)] text-brand-orange flex items-center justify-center transition hover:scale-105 active:scale-95 focus:outline-none"
+              className="w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-brand-orange shadow-[0_4px_14px_rgba(0,0,0,0.14)] text-brand-orange flex items-center justify-center transition-transform hover:scale-105 active:scale-95 focus:outline-none"
               aria-label="切替メニューを閉じる"
               title="閉じる"
             >
@@ -721,6 +702,7 @@ export function GroupSwitcher({
             </button>
           ) : (
             <button
+              key="group-switcher-trigger"
               type="button"
               onClick={() => {
                 setIsPlusMenuOpen(false);

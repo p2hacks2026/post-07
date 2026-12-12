@@ -148,10 +148,10 @@ export function GroupSettingsPopover({
       <button
         type="button"
         onClick={() => onOpenChange(!isOpen)}
-        className={`relative z-20 rounded-full bg-white flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 focus:outline-none ${
+        className={`relative z-20 w-full h-full rounded-full bg-white border-2 flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 focus:outline-none ${
           isOpen
-            ? "w-[42px] h-[42px] border-[2.5px] border-[#F58220] shadow-[0_3px_10px_rgba(0,0,0,0.18)] text-[#F58220]"
-            : "w-full h-full border-2 border-[#F6C853] shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-[#F7C143]"
+            ? "border-brand-orange shadow-[0_3px_10px_rgba(0,0,0,0.18)] text-brand-orange"
+            : "border-brand-yellow shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-brand-yellow"
         }`}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
@@ -176,7 +176,7 @@ export function GroupSettingsPopover({
           }`}
           aria-hidden={!isOpen}
         >
-          <X className="w-[22px] h-[22px] stroke-[2.8]" />
+          <X className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.6]" />
         </span>
       </button>
 
@@ -485,7 +485,7 @@ function GroupSettingsCard({
           {isEditingName ? (
             <form
               onSubmit={handleRenameSubmit}
-              className="flex items-center gap-1.5 h-[43px] px-4 rounded-full border-2 border-[#F58220] bg-white transition-colors"
+              className="flex items-center gap-1.5 h-[43px] px-4 rounded-full border-2 border-brand-orange bg-white transition-colors"
             >
               <input
                 type="text"
@@ -509,7 +509,7 @@ function GroupSettingsCard({
               <button
                 type="submit"
                 disabled={isRenaming || !editingName.trim()}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-[#F58220] hover:bg-orange-50 disabled:opacity-40 transition shrink-0"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-brand-orange hover:bg-brand-orange/10 disabled:opacity-40 transition shrink-0"
                 aria-label="グループ名を保存"
                 title="保存"
               >
@@ -531,7 +531,7 @@ function GroupSettingsCard({
               </button>
             </form>
           ) : (
-            <div className="flex items-center gap-2 h-[43px] px-4 rounded-full border-2 border-[#FFCE4C] bg-white">
+            <div className="flex items-center gap-2 h-[43px] px-4 rounded-full border-2 border-brand-yellow bg-white">
               <span className="flex-1 min-w-0 text-[17px] font-bold text-zinc-900 truncate">
                 {group.name}
               </span>
@@ -539,7 +539,7 @@ function GroupSettingsCard({
                 <button
                   type="button"
                   onClick={startEditingName}
-                  className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-[#F58220] hover:bg-orange-50 active:scale-95 transition shrink-0"
+                  className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-brand-orange hover:bg-brand-orange/10 active:scale-95 transition shrink-0"
                   aria-label="グループ名を変更"
                   title="グループ名を変更"
                 >
@@ -569,10 +569,10 @@ function GroupSettingsCard({
           <p className="text-[11px] font-bold text-zinc-900 leading-[16px] mb-[5px] pl-1">
             メンバー
           </p>
-          <div className="rounded-[18px] border-2 border-[#FFCE4C] bg-white h-[147px] px-2.5 py-1.5 flex flex-col">
+          <div className="rounded-[18px] border-2 border-brand-yellow bg-white h-[147px] px-2.5 py-1.5 flex flex-col">
             {isLoading ? (
               <div className="flex-1 flex items-center justify-center">
-                <Loader2 className="w-5 h-5 animate-spin text-[#F58220]" />
+                <Loader2 className="w-5 h-5 animate-spin text-brand-orange" />
               </div>
             ) : members.length === 0 ? (
               <p className="flex-1 flex items-center justify-center text-xs text-zinc-400">
@@ -588,7 +588,7 @@ function GroupSettingsCard({
                       key={member.user_id}
                       className="group flex items-center gap-2.5 min-h-[33px]"
                     >
-                      <span className="w-[28px] h-[28px] rounded-full border-[1.5px] border-[#FFCE4C] bg-white overflow-hidden flex items-center justify-center shrink-0">
+                      <span className="w-[28px] h-[28px] rounded-full border-[1.5px] border-brand-yellow bg-white overflow-hidden flex items-center justify-center shrink-0">
                         {member.profiles?.icon_url ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
@@ -597,14 +597,14 @@ function GroupSettingsCard({
                             className="w-full h-full object-cover"
                           />
                         ) : memberName.trim() ? (
-                          <span className="text-[11px] font-extrabold text-[#F58220]">
+                          <span className="text-[11px] font-extrabold text-brand-orange">
                             {memberName.trim()[0].toUpperCase()}
                           </span>
                         ) : (
-                          <User className="w-3.5 h-3.5 text-[#FFCE4C]" />
+                          <User className="w-3.5 h-3.5 text-brand-yellow" />
                         )}
                       </span>
-                      <span className="flex-1 min-w-0 py-[6px] border-b border-[#FFCE4C]/45 group-last:border-b-0 text-[14px] font-bold text-zinc-900 leading-tight truncate">
+                      <span className="flex-1 min-w-0 py-[6px] border-b border-brand-yellow/45 group-last:border-b-0 text-[14px] font-bold text-zinc-900 leading-tight truncate">
                         {memberName}
                       </span>
                     </li>
@@ -623,11 +623,11 @@ function GroupSettingsCard({
           {isOwner ? (
             isLoading ? (
               <div className="flex items-center gap-[12px]">
-                <div className="flex-1 min-w-0 h-[43px] px-3.5 rounded-full border-2 border-[#FFCE4C] bg-white flex items-center justify-center">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#F58220]" />
+                <div className="flex-1 min-w-0 h-[43px] px-3.5 rounded-full border-2 border-brand-yellow bg-white flex items-center justify-center">
+                  <Loader2 className="w-4 h-4 animate-spin text-brand-orange" />
                 </div>
                 <span
-                  className="w-[33px] h-[33px] rounded-full bg-[#F58220]/50 text-white flex items-center justify-center shrink-0"
+                  className="w-[33px] h-[33px] rounded-full bg-brand-orange/50 text-white flex items-center justify-center shrink-0"
                   aria-hidden="true"
                 >
                   <Link2 className="w-[17px] h-[17px] -rotate-45 stroke-[2.5]" />
@@ -636,7 +636,7 @@ function GroupSettingsCard({
             ) : activeInvite ? (
               <div>
                 <div className="flex items-center gap-[12px]">
-                  <div className="flex-1 min-w-0 h-[43px] px-3.5 rounded-full border-2 border-[#FFCE4C] bg-white flex items-center">
+                  <div className="flex-1 min-w-0 h-[43px] px-3.5 rounded-full border-2 border-brand-yellow bg-white flex items-center">
                     <span className="text-[13px] font-medium text-zinc-900 truncate select-all">
                       {buildGroupInviteUrl(activeInvite.token)}
                     </span>
@@ -644,7 +644,7 @@ function GroupSettingsCard({
                   <button
                     type="button"
                     onClick={handleCopyInvite}
-                    className="w-[33px] h-[33px] rounded-full bg-[#F58220] text-white flex items-center justify-center shadow-[0_2px_8px_rgba(245,130,32,0.32)] hover:bg-[#e57413] active:scale-95 transition shrink-0"
+                    className="w-[33px] h-[33px] rounded-full bg-brand-orange text-white flex items-center justify-center shadow-md shadow-brand-orange/30 hover:bg-brand-orange-hover active:scale-95 transition shrink-0"
                     aria-label="招待URLをコピー"
                     title="招待URLをコピー"
                   >
@@ -656,7 +656,7 @@ function GroupSettingsCard({
                   </button>
                 </div>
                 {hasCopiedInvite && (
-                  <p className="mt-1.5 pl-1 text-[11px] font-bold text-[#F58220]">
+                  <p className="mt-1.5 pl-1 text-[11px] font-bold text-brand-orange">
                     招待URLをコピーしました
                   </p>
                 )}
@@ -667,7 +667,7 @@ function GroupSettingsCard({
                   type="button"
                   onClick={handleIssueInvite}
                   disabled={isIssuingInvite}
-                  className="w-full h-[43px] px-4 rounded-full bg-[#F58220] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_3px_10px_rgba(245,130,32,0.32)] hover:bg-[#e57413] active:scale-98 disabled:opacity-50 transition"
+                  className="w-full h-[43px] px-4 rounded-full bg-brand-orange text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-brand-orange/30 hover:bg-brand-orange-hover active:scale-98 disabled:opacity-50 transition"
                 >
                   {isIssuingInvite ? (
                     <>
@@ -685,7 +685,7 @@ function GroupSettingsCard({
             )
           ) : (
             <div className="pr-[16px]">
-              <div className="h-[43px] px-3.5 rounded-full border-2 border-[#FFCE4C] bg-white flex items-center">
+              <div className="h-[43px] px-3.5 rounded-full border-2 border-brand-yellow bg-white flex items-center">
                 <span className="text-xs text-zinc-400">
                   作成者のみ確認できます
                 </span>
