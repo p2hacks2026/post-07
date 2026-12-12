@@ -11,8 +11,8 @@ import {
   X,
 } from "lucide-react";
 import {
-  capturePhotoBlobToAspectBlobs,
-  captureVideoFrameToBlobs,
+  captureVideoFrameToCanvas,
+  encodeCapturedCanvasToBlobs,
   PIN_PHOTO_ASPECT_RATIO,
 } from "@/lib/image-utils";
 import { CameraZoomDial } from "@/components/CameraZoomDial";
@@ -47,12 +47,6 @@ interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
   focusMode?: string;
 }
 
-interface ImageCaptureInstance {
-  takePhoto: () => Promise<Blob>;
-}
-
-type ImageCaptureCtor = new (track: MediaStreamTrack) => ImageCaptureInstance;
-
 type CameraErrorKind =
   | "unsupported"
   | "permission-denied"
@@ -61,15 +55,12 @@ type CameraErrorKind =
 
 type LensMode = "standard" | "ultrawide";
 
+const SHUTTER_FLASH_MS = 150;
+const MIN_CAPTURE_LOADING_MS = 240;
+
 const ULTRA_WIDE_LABEL_RE =
   /ultra\s*-?\s*wide|0\.5x|超広角|back\s*ultra|wide\s*angle\s*2/i;
 const FRONT_CAMERA_LABEL_RE = /front|user|face|前面|インカメラ/i;
-
-function getImageCaptureCtor(): ImageCaptureCtor | null {
-  if (typeof window === "undefined") return null;
-  const win = window as Window & { ImageCapture?: ImageCaptureCtor };
-  return typeof win.ImageCapture === "function" ? win.ImageCapture : null;
-}
 
 function isDevCameraFallbackAllowed(): boolean {
   if (process.env.NODE_ENV === "development") return true;
@@ -184,6 +175,8 @@ interface CameraSessionProps {
 
 function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const frozenCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const flashTimeoutRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const mountedRef = useRef(true);
@@ -224,6 +217,7 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
   const [isSwitchingLens, setIsSwitchingLens] = useState(false);
 
   const [isCapturing, setIsCapturing] = useState(false);
+  const [hasFrozenFrame, setHasFrozenFrame] = useState(false);
   const [flashActive, setFlashActive] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
 
@@ -603,6 +597,10 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
     return () => {
       cancelled = true;
       mountedRef.current = false;
+      if (flashTimeoutRef.current !== null) {
+        window.clearTimeout(flashTimeoutRef.current);
+        flashTimeoutRef.current = null;
+      }
       cleanupStream();
     };
   }, [applyZoomToCurrentTrack, cleanupStream, configureTrackCapabilities]);
@@ -690,61 +688,98 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
   const handleShutter = async () => {
     if (isCapturing || status !== "ready" || isSwitchingLens) return;
     const videoEl = videoRef.current;
-    const track = trackRef.current;
     if (!videoEl) return;
 
-    setIsCapturing(true);
-    setCaptureError(null);
-    setFlashActive(true);
-    window.setTimeout(() => setFlashActive(false), 160);
-
+    const captureStartedAt = performance.now();
     const activeDigitalZoom = digitalZoomRef.current;
 
     try {
-      let origBlob: Blob | null = null;
-      let thumbBlob: Blob | null = null;
+      // ボタンを押した瞬間のカメラ映像を同期的に切り出して静止画として固定する
+      const capturedCanvas = captureVideoFrameToCanvas(
+        videoEl,
+        1600,
+        PIN_PHOTO_ASPECT_RATIO,
+        activeDigitalZoom
+      );
 
-      const ImageCaptureApi = getImageCaptureCtor();
-      if (ImageCaptureApi && track) {
-        try {
-          const imageCapture = new ImageCaptureApi(track);
-          const photoBlob = await imageCapture.takePhoto();
-          const captured = await capturePhotoBlobToAspectBlobs(
-            photoBlob,
-            PIN_PHOTO_ASPECT_RATIO,
-            1600,
-            640,
-            activeDigitalZoom
-          );
-          origBlob = captured.origBlob;
-          thumbBlob = captured.thumbBlob;
-        } catch {
-          // takePhoto失敗時はvideoフレームから直接フォールバック
+      const frozenCanvas = frozenCanvasRef.current;
+      if (frozenCanvas) {
+        frozenCanvas.width = capturedCanvas.width;
+        frozenCanvas.height = capturedCanvas.height;
+        const frozenCtx = frozenCanvas.getContext("2d");
+        if (frozenCtx) {
+          frozenCtx.drawImage(capturedCanvas, 0, 0);
         }
       }
 
-      if (!origBlob || !thumbBlob) {
-        const captured = await captureVideoFrameToBlobs(
-          videoEl,
-          1600,
-          640,
-          PIN_PHOTO_ASPECT_RATIO,
-          activeDigitalZoom
-        );
-        origBlob = captured.origBlob;
-        thumbBlob = captured.thumbBlob;
+      videoEl.pause();
+      setHasFrozenFrame(true);
+      setIsCapturing(true);
+      setCaptureError(null);
+      setFlashActive(true);
+
+      if (flashTimeoutRef.current !== null) {
+        window.clearTimeout(flashTimeoutRef.current);
       }
+      flashTimeoutRef.current = window.setTimeout(() => {
+        flashTimeoutRef.current = null;
+        if (mountedRef.current) {
+          setFlashActive(false);
+        }
+      }, SHUTTER_FLASH_MS);
+
+      // WebPエンコードでメインスレッドが占有される前に静止画とローディング表示を描画させる
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => resolve());
+        });
+      });
+
+      if (!mountedRef.current) return;
+
+      const { origBlob, thumbBlob } = await encodeCapturedCanvasToBlobs(
+        capturedCanvas,
+        640
+      );
+
+      if (!mountedRef.current) return;
 
       const previewUrl = URL.createObjectURL(origBlob);
+
+      // 次ページの3D展開図でグレー表示にならないよう画像を事前デコードしておく
+      const preloadImg = new Image();
+      preloadImg.src = previewUrl;
+      await preloadImg.decode().catch(() => {});
+
+      const elapsedMs = performance.now() - captureStartedAt;
+      if (elapsedMs < MIN_CAPTURE_LOADING_MS) {
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, MIN_CAPTURE_LOADING_MS - elapsedMs);
+        });
+      }
+
+      if (!mountedRef.current) {
+        URL.revokeObjectURL(previewUrl);
+        return;
+      }
+
       cleanupStream();
       onCapture({ origBlob, thumbBlob, previewUrl });
     } catch (err) {
+      if (!mountedRef.current) return;
+      if (flashTimeoutRef.current !== null) {
+        window.clearTimeout(flashTimeoutRef.current);
+        flashTimeoutRef.current = null;
+      }
+      setHasFrozenFrame(false);
+      setIsCapturing(false);
+      setFlashActive(false);
+      void videoEl.play().catch(() => {});
       setCaptureError(
         err instanceof Error
           ? err.message
           : "写真の撮影に失敗しました。もう一度お試しください。"
       );
-      setIsCapturing(false);
     }
   };
 
@@ -755,7 +790,8 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
         <button
           type="button"
           onClick={handleClose}
-          className="flex items-center justify-center w-10 h-10 rounded-full bg-black/50 border border-white/15 backdrop-blur-md text-white hover:bg-black/70 transition"
+          disabled={isCapturing}
+          className="flex items-center justify-center w-10 h-10 rounded-full bg-black/50 border border-white/15 backdrop-blur-md text-white hover:bg-black/70 transition disabled:opacity-40"
           aria-label="カメラを閉じる"
         >
           <X className="w-5 h-5" />
@@ -772,7 +808,8 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
             <button
               type="button"
               onClick={handleToggleTorch}
-              className={`flex items-center justify-center w-10 h-10 rounded-full border backdrop-blur-md transition ${
+              disabled={isCapturing}
+              className={`flex items-center justify-center w-10 h-10 rounded-full border backdrop-blur-md transition disabled:opacity-40 ${
                 torchOn
                   ? "bg-brand-yellow border-brand-yellow text-zinc-950"
                   : "bg-black/50 border-white/15 text-white hover:bg-black/70"
@@ -786,7 +823,8 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
             <button
               type="button"
               onClick={() => setShowGrid((prev) => !prev)}
-              className={`flex items-center justify-center w-10 h-10 rounded-full border backdrop-blur-md transition ${
+              disabled={isCapturing}
+              className={`flex items-center justify-center w-10 h-10 rounded-full border backdrop-blur-md transition disabled:opacity-40 ${
                 showGrid
                   ? "bg-white/25 border-white/40 text-white"
                   : "bg-black/50 border-white/15 text-white/70 hover:bg-black/70"
@@ -828,8 +866,17 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
             className="w-full h-full object-cover will-change-transform"
           />
 
+          {/* シャッター押下瞬間の静止画フリーズ表示（16:12クロップ・デジタルズーム適用済み） */}
+          <canvas
+            ref={frozenCanvasRef}
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 w-full h-full object-cover ${
+              hasFrozenFrame ? "opacity-100" : "opacity-0"
+            }`}
+          />
+
           {/* 横幅(16)を4等分するグリッド線（縦線3本） */}
-          {status === "ready" && showGrid && (
+          {status === "ready" && showGrid && !isCapturing && (
             <div className="pointer-events-none absolute inset-0">
               <div className="absolute inset-y-0 left-1/4 w-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
               <div className="absolute inset-y-0 left-1/2 w-px bg-white/55 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
@@ -837,9 +884,23 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
             </div>
           )}
 
+          {/* 撮影確定〜次ページ遷移までのローディング表示 */}
+          {isCapturing && hasFrozenFrame && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-black/45 backdrop-blur-[2px]"
+            >
+              <Loader2 className="w-8 h-8 animate-spin text-brand-orange" />
+              <p className="text-xs font-bold text-white tracking-wide drop-shadow">
+                写真を準備しています...
+              </p>
+            </div>
+          )}
+
           {/* シャッターフラッシュ演出 */}
           {flashActive && (
-            <div className="pointer-events-none absolute inset-0 bg-white/80 transition-opacity duration-150" />
+            <div className="pointer-events-none absolute inset-0 z-20 bg-white/80 transition-opacity duration-150" />
           )}
         </div>
 
@@ -873,7 +934,9 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
         </CameraZoomDial>
 
         <p className="text-[11px] text-white/80 font-medium">
-          現地の「気づき」を撮影してください
+          {isCapturing
+            ? "次の画面へ移動しています..."
+            : "現地の「気づき」を撮影してください"}
         </p>
       </div>
 

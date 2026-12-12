@@ -242,6 +242,89 @@ export async function capturePhotoBlobToAspectBlobs(
 }
 
 /**
+ * HTMLVideoElement の現在フレームを同期的に切り抜き・リサイズした Canvas として取得する
+ */
+export function captureVideoFrameToCanvas(
+  video: HTMLVideoElement,
+  maxWidth = 1600,
+  targetAspect = PIN_PHOTO_ASPECT_RATIO,
+  digitalZoom = 1
+): HTMLCanvasElement {
+  const srcWidth = video.videoWidth;
+  const srcHeight = video.videoHeight;
+  if (!srcWidth || !srcHeight || video.readyState < 2) {
+    throw new Error("カメラ映像の解像度を取得できませんでした");
+  }
+
+  const crop = computeCenterCropRect(
+    srcWidth,
+    srcHeight,
+    targetAspect,
+    digitalZoom
+  );
+  const outW = Math.max(1, Math.round(Math.min(maxWidth, crop.sw)));
+  const outH = Math.max(1, Math.round(outW / targetAspect));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Canvas 2D context could not be initialized");
+  }
+
+  ctx.drawImage(
+    video,
+    crop.sx,
+    crop.sy,
+    crop.sw,
+    crop.sh,
+    0,
+    0,
+    outW,
+    outH
+  );
+
+  return canvas;
+}
+
+/**
+ * 撮影済み Canvas からオリジナル WebP とサムネイル WebP を並列エンコードする
+ */
+export async function encodeCapturedCanvasToBlobs(
+  sourceCanvas: HTMLCanvasElement,
+  thumbMaxWidth = 640
+): Promise<{ origBlob: Blob; thumbBlob: Blob }> {
+  const thumbW = Math.max(
+    1,
+    Math.round(Math.min(thumbMaxWidth, sourceCanvas.width))
+  );
+  const thumbH = Math.max(
+    1,
+    Math.round((thumbW / sourceCanvas.width) * sourceCanvas.height)
+  );
+
+  const thumbCanvas = document.createElement("canvas");
+  thumbCanvas.width = thumbW;
+  thumbCanvas.height = thumbH;
+
+  const thumbCtx = thumbCanvas.getContext("2d");
+  if (!thumbCtx) {
+    throw new Error("Canvas 2D context could not be initialized");
+  }
+
+  thumbCtx.drawImage(sourceCanvas, 0, 0, thumbW, thumbH);
+
+  const [origBlob, thumbBlob] = await Promise.all([
+    canvasToWebpBlob(sourceCanvas, 0.86),
+    canvasToWebpBlob(thumbCanvas, 0.84),
+  ]);
+
+  return { origBlob, thumbBlob };
+}
+
+/**
  * HTMLVideoElement の実ピクセル解像度から直接、指定アスペクト比（既定16:12）のオリジナルWebPとサムネイルWebPを1パスで生成する
  */
 export async function captureVideoFrameToBlobs(
@@ -251,34 +334,13 @@ export async function captureVideoFrameToBlobs(
   targetAspect = PIN_PHOTO_ASPECT_RATIO,
   digitalZoom = 1
 ): Promise<{ origBlob: Blob; thumbBlob: Blob }> {
-  const srcWidth = video.videoWidth;
-  const srcHeight = video.videoHeight;
-  if (!srcWidth || !srcHeight) {
-    throw new Error("カメラ映像の解像度を取得できませんでした");
-  }
-
-  const [origBlob, thumbBlob] = await Promise.all([
-    drawAspectCroppedWebp(
-      video,
-      srcWidth,
-      srcHeight,
-      targetAspect,
-      maxWidth,
-      0.86,
-      digitalZoom
-    ),
-    drawAspectCroppedWebp(
-      video,
-      srcWidth,
-      srcHeight,
-      targetAspect,
-      thumbMaxWidth,
-      0.84,
-      digitalZoom
-    ),
-  ]);
-
-  return { origBlob, thumbBlob };
+  const capturedCanvas = captureVideoFrameToCanvas(
+    video,
+    maxWidth,
+    targetAspect,
+    digitalZoom
+  );
+  return encodeCapturedCanvasToBlobs(capturedCanvas, thumbMaxWidth);
 }
 
 /**
