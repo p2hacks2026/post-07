@@ -138,9 +138,9 @@ export function FieldworkMap({
     const east = bounds.getEast();
     const north = bounds.getNorth();
 
-    // 表示維持用：画面より一回り広い保持エリア（+70%余白）
-    const lngMargin = Math.max(0.002, (east - west) * 0.7);
-    const latMargin = Math.max(0.002, (north - south) * 0.7);
+    // 表示維持用：画面より少し広い保持エリア（+25%余白）
+    const lngMargin = Math.max(0.0008, (east - west) * 0.25);
+    const latMargin = Math.max(0.0008, (north - south) * 0.25);
     const outerBbox: [number, number, number, number] = [
       Math.max(-180, west - lngMargin),
       Math.max(-85, south - latMargin),

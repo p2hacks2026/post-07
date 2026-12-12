@@ -42,11 +42,24 @@ export class ThreePinLayer implements CustomLayerInterface {
   );
   private originScale = 1;
   private lastMainMatrix = new THREE.Matrix4();
+  private readonly rotXMatrix = new THREE.Matrix4().makeRotationAxis(
+    new THREE.Vector3(1, 0, 0),
+    Math.PI / 2
+  );
+  private readonly mainMatrixScratch = new THREE.Matrix4();
+  private readonly localMatrixScratch = new THREE.Matrix4();
+  private readonly scaleVecScratch = new THREE.Vector3();
 
   constructor() {
-    this.textures = new PinTextureManager(() => {
-      this.map?.triggerRepaint();
-    });
+    this.textures = new PinTextureManager(
+      () => {
+        this.map?.triggerRepaint();
+      },
+      {
+        unfoldedSize: 256,
+        maxCachedImageSize: 256,
+      }
+    );
   }
 
   onAdd(map: maplibregl.Map, gl: WebGL2RenderingContext): void {
@@ -124,7 +137,10 @@ export class ThreePinLayer implements CustomLayerInterface {
 
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
-        if (!disposedGeometries.has(obj.geometry)) {
+        if (
+          !obj.geometry.userData?.shared &&
+          !disposedGeometries.has(obj.geometry)
+        ) {
           disposedGeometries.add(obj.geometry);
           obj.geometry.dispose();
         }
@@ -132,7 +148,7 @@ export class ThreePinLayer implements CustomLayerInterface {
           ? obj.material
           : [obj.material];
         for (const m of materials) {
-          if (!disposedMaterials.has(m)) {
+          if (!m.userData?.shared && !disposedMaterials.has(m)) {
             disposedMaterials.add(m);
             m.dispose();
           }
@@ -404,29 +420,26 @@ export class ThreePinLayer implements CustomLayerInterface {
       }
     }
 
-    const rotX = new THREE.Matrix4().makeRotationAxis(
-      new THREE.Vector3(1, 0, 0),
-      Math.PI / 2
+    this.mainMatrixScratch.fromArray(
+      args.defaultProjectionData.mainMatrix as number[]
     );
-    const m = new THREE.Matrix4().fromArray(
-      Array.from(args.defaultProjectionData.mainMatrix)
+    this.scaleVecScratch.set(
+      this.originScale,
+      -this.originScale,
+      this.originScale
     );
-    const l = new THREE.Matrix4()
+    this.localMatrixScratch
       .makeTranslation(
         this.originMercator.x,
         this.originMercator.y,
         this.originMercator.z
       )
-      .scale(
-        new THREE.Vector3(
-          this.originScale,
-          -this.originScale,
-          this.originScale
-        )
-      )
-      .multiply(rotX);
+      .scale(this.scaleVecScratch)
+      .multiply(this.rotXMatrix);
 
-    this.camera.projectionMatrix = m.multiply(l);
+    this.camera.projectionMatrix
+      .copy(this.mainMatrixScratch)
+      .multiply(this.localMatrixScratch);
     this.lastMainMatrix.copy(this.camera.projectionMatrix);
 
     this.renderer.resetState();
