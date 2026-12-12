@@ -10,8 +10,13 @@ import {
   resolveAvatarUrls,
 } from "@/lib/avatar-storage";
 import {
+  FIXED_INVITE_HOURS,
+  FIXED_INVITE_MAX_USES,
+  MAX_GROUP_NAME_LENGTH,
+  buildDemoGroupMembers,
   buildGroupInviteUrl,
-  generateDemoInviteToken,
+  createDemoGroupInvite,
+  isInviteActive,
 } from "@/lib/group-utils";
 import { createClient } from "@/lib/supabase/client";
 import type {
@@ -21,10 +26,6 @@ import type {
   PinWithProfile,
   ProfileRow,
 } from "@/types/database";
-
-const FIXED_INVITE_HOURS = 72;
-const FIXED_INVITE_MAX_USES = 10;
-const MAX_GROUP_NAME_LENGTH = 12;
 
 interface GroupSettingsPopoverProps {
   group: GroupWithRole;
@@ -36,57 +37,6 @@ interface GroupSettingsPopoverProps {
   onGroupRenamed: (updated: GroupWithRole) => void;
 }
 
-function isInviteActive(invite: GroupInviteRow): boolean {
-  if (invite.revoked_at) return false;
-  if (new Date(invite.expires_at).getTime() <= Date.now()) return false;
-  if (invite.max_uses !== null && invite.use_count >= invite.max_uses) {
-    return false;
-  }
-  return true;
-}
-
-function buildDemoMembers(
-  group: GroupWithRole,
-  demoPins: PinWithProfile[],
-): GroupMemberWithProfile[] {
-  const memberMap = new Map<string, GroupMemberWithProfile>();
-
-  for (const pin of demoPins) {
-    if (
-      pin.group_ids.includes(group.id) &&
-      pin.profiles &&
-      !memberMap.has(pin.profiles.id)
-    ) {
-      memberMap.set(pin.profiles.id, {
-        group_id: group.id,
-        user_id: pin.profiles.id,
-        role: pin.profiles.id === group.created_by ? "owner" : "member",
-        joined_at: group.created_at,
-        profiles: {
-          id: pin.profiles.id,
-          name: pin.profiles.name,
-          icon_url: pin.profiles.icon_url,
-        },
-      });
-    }
-  }
-
-  if (memberMap.size === 0) {
-    memberMap.set(group.created_by, {
-      group_id: group.id,
-      user_id: group.created_by,
-      role: "owner",
-      joined_at: group.created_at,
-      profiles: {
-        id: group.created_by,
-        name: "オーナー",
-        icon_url: null,
-      },
-    });
-  }
-
-  return Array.from(memberMap.values());
-}
 
 function EditPencilIcon({ className = "w-5 h-5" }: { className?: string }) {
   return (
@@ -219,8 +169,9 @@ function GroupSettingsCard({
   const [isRenaming, setIsRenaming] = useState(false);
 
   const [members, setMembers] = useState<GroupMemberWithProfile[]>(() =>
-    isDemoMode ? buildDemoMembers(group, demoPins) : [],
+    isDemoMode ? buildDemoGroupMembers(group, demoPins) : [],
   );
+
   const [invites, setInvites] = useState<GroupInviteRow[]>(() =>
     isDemoMode && isOwner
       ? DEMO_GROUP_INVITES.filter(
@@ -437,22 +388,14 @@ function GroupSettingsCard({
 
     try {
       if (isDemoMode) {
-        const demoInvite: GroupInviteRow = {
-          id: `demo-invite-${crypto.randomUUID()}`,
-          group_id: group.id,
-          token: generateDemoInviteToken(),
-          created_by: userId || "demo-user-a",
-          expires_at: new Date(
-            Date.now() + FIXED_INVITE_HOURS * 3600 * 1000,
-          ).toISOString(),
-          max_uses: FIXED_INVITE_MAX_USES,
-          use_count: 0,
-          revoked_at: null,
-          created_at: new Date().toISOString(),
-        };
+        const demoInvite = createDemoGroupInvite(
+          group.id,
+          userId || "demo-user-a",
+        );
         setInvites([demoInvite]);
         return;
       }
+
 
       const supabase = createClient();
       const { data, error } = await supabase.rpc("create_group_invite", {

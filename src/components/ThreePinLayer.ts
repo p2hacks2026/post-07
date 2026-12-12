@@ -6,6 +6,12 @@ import type {
 import * as THREE from "three";
 import type { ClusterNodeItem } from "@/types/database";
 import {
+  disposeObjectTree,
+  easeInOutCubic,
+  easeOutBack,
+  easeOutCubic,
+} from "./three/pin-geometry";
+import {
   PIN_AVATAR_Y,
   PIN_BOX_BODY_Y,
   PIN_BOX_CLIP_Y,
@@ -37,21 +43,8 @@ const SPROUT_ZONE_RIGHT = 0.85;
 const SPROUT_ZONE_TOP = 0.38;
 const SPROUT_ZONE_BOTTOM = 0.84;
 
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
-
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
-}
-
-function easeOutBack(t: number): number {
-  const c1 = 1.70158;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-}
-
 export class ThreePinLayer implements CustomLayerInterface {
+
   id = "three-3d-pins-layer";
   type = "custom" as const;
   renderingMode = "3d" as const;
@@ -196,38 +189,12 @@ export class ThreePinLayer implements CustomLayerInterface {
     this.map.triggerRepaint();
   }
 
-  private disposeGroupResources(group: THREE.Object3D): void {
-    const disposedGeometries = new Set<THREE.BufferGeometry>();
-    const disposedMaterials = new Set<THREE.Material>();
-
-    group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        if (
-          !obj.geometry.userData?.shared &&
-          !disposedGeometries.has(obj.geometry)
-        ) {
-          disposedGeometries.add(obj.geometry);
-          obj.geometry.dispose();
-        }
-        const materials = Array.isArray(obj.material)
-          ? obj.material
-          : [obj.material];
-        for (const m of materials) {
-          if (!m.userData?.shared && !disposedMaterials.has(m)) {
-            disposedMaterials.add(m);
-            m.dispose();
-          }
-        }
-      }
-    });
-  }
-
   private clearSceneNodes(): void {
     for (const entry of this.pinStates.values()) {
       if (entry.state.slideshow) {
         disposePinSlideshow(entry.state.slideshow);
       }
-      this.disposeGroupResources(entry.state.group);
+      disposeObjectTree(entry.state.group);
       this.scene.remove(entry.state.group);
     }
     this.pinStates.clear();
@@ -254,12 +221,13 @@ export class ThreePinLayer implements CustomLayerInterface {
         if (entry.state.slideshow) {
           disposePinSlideshow(entry.state.slideshow);
         }
-        this.disposeGroupResources(entry.state.group);
+        disposeObjectTree(entry.state.group);
         this.scene.remove(entry.state.group);
         this.pinStates.delete(id);
         changed = true;
       }
     }
+
 
     // 新規出現ピン・複数枚合体で新たに構成されたクラスタを生成（spawnTime=now でにょきっと再アニメーション）
     const now = performance.now();

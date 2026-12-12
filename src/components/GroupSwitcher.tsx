@@ -18,8 +18,13 @@ import {
 } from "@/components/HomeOverlayIcons";
 import { DEMO_GROUP_INVITES } from "@/lib/demo-pins";
 import {
+  FIXED_INVITE_HOURS,
+  FIXED_INVITE_MAX_USES,
+  MAX_GROUP_NAME_LENGTH,
+  buildDemoGroupMembers,
   buildGroupInviteUrl,
-  generateDemoInviteToken,
+  createDemoGroupInvite,
+  isInviteActive,
   isValidInviteToken,
   normalizeInviteTokenInput,
 } from "@/lib/group-utils";
@@ -32,10 +37,6 @@ import type {
   MapScope,
   PinWithProfile,
 } from "@/types/database";
-
-const FIXED_INVITE_HOURS = 72;
-const FIXED_INVITE_MAX_USES = 10;
-const MAX_GROUP_NAME_LENGTH = 12;
 
 type SwitcherView = "closed" | "list" | "create" | "join";
 type PreviewStatus = "idle" | "invalid" | "loading" | "ready" | "error";
@@ -56,14 +57,6 @@ interface GroupSwitcherProps {
   onRequireAuth: () => void;
 }
 
-function isInviteActive(invite: GroupInviteRow): boolean {
-  if (invite.revoked_at) return false;
-  if (new Date(invite.expires_at).getTime() <= Date.now()) return false;
-  if (invite.max_uses !== null && invite.use_count >= invite.max_uses) {
-    return false;
-  }
-  return true;
-}
 
 function formatHonorificName(name: string): string {
   const trimmed = name.trim();
@@ -278,28 +271,13 @@ export function GroupSwitcher({
           return;
         }
 
-        const memberMap = new Map<string, GroupInvitePreviewMember>();
-        for (const pin of demoPins) {
-          if (
-            pin.group_ids.includes(matchedGroup.id) &&
-            pin.profiles &&
-            !memberMap.has(pin.profiles.id)
-          ) {
-            memberMap.set(pin.profiles.id, {
-              id: pin.profiles.id,
-              name: pin.profiles.name,
-              icon_url: pin.profiles.icon_url,
-            });
-          }
-        }
-        const members = Array.from(memberMap.values());
-        if (members.length === 0) {
-          members.push({
-            id: matchedGroup.created_by,
-            name: "オーナー",
-            icon_url: null,
-          });
-        }
+        const demoMembers = buildDemoGroupMembers(matchedGroup, demoPins);
+        const members: GroupInvitePreviewMember[] = demoMembers.map((m) => ({
+          id: m.user_id,
+          name: m.profiles?.name || "オーナー",
+          icon_url: m.profiles?.icon_url ?? null,
+        }));
+
 
         setJoinPreview({
           group_name: matchedGroup.name,
@@ -404,31 +382,21 @@ export function GroupSwitcher({
       if (!isSupabaseReady || !userId) {
         const groupId = `demo-group-${crypto.randomUUID()}`;
         const nowIso = new Date().toISOString();
+        const ownerId = userId || "demo-user-a";
         const newGroup: GroupWithRole = {
           id: groupId,
           name: trimmed,
-          created_by: userId || "demo-user-a",
+          created_by: ownerId,
           created_at: nowIso,
           role: "owner",
         };
-        const initialInvite: GroupInviteRow = {
-          id: `demo-invite-${crypto.randomUUID()}`,
-          group_id: groupId,
-          token: generateDemoInviteToken(),
-          created_by: userId || "demo-user-a",
-          expires_at: new Date(
-            Date.now() + FIXED_INVITE_HOURS * 3600 * 1000,
-          ).toISOString(),
-          max_uses: FIXED_INVITE_MAX_USES,
-          use_count: 0,
-          revoked_at: null,
-          created_at: nowIso,
-        };
+        const initialInvite = createDemoGroupInvite(groupId, ownerId);
         onGroupCreated(newGroup);
         setCreatedGroup(newGroup);
         setCreatedInvite(initialInvite);
         return;
       }
+
 
       const supabase = createClient();
       const { data: groupData, error: groupErr } = await supabase.rpc(
