@@ -228,5 +228,16 @@ $$;
 revoke all on function public.rename_group(uuid, text) from public, anon, authenticated;
 grant execute on function public.rename_group(uuid, text) to authenticated;
 
+-- ============================================================================
+-- 5. private.rate_limit_events テーブルの RLS 有効化（多層防御）
+-- ============================================================================
+alter table private.rate_limit_events enable row level security;
+
+revoke all on table private.rate_limit_events from public, anon, authenticated;
+grant all on table private.rate_limit_events to service_role;
+
+notify pgrst, 'reload schema';
+
+
 
 
