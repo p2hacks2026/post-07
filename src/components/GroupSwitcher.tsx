@@ -735,7 +735,7 @@ export function GroupSwitcher({
                       setGroupName(e.target.value);
                       if (createError) setCreateError(null);
                     }}
-                    placeholder="デザ組"
+                    placeholder="げんきなほしのけん"
                     className="w-full px-4 py-2.5 rounded-2xl border-[1.5px] border-brand-yellow bg-white text-[15px] font-bold text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:border-brand-orange transition"
                     autoFocus
                     required
