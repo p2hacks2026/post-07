@@ -4,12 +4,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ChevronLeft,
   ChevronRight,
-  Globe,
   Layers,
-  Lock,
   LogIn,
   RotateCcw,
-  Users,
   X,
 } from "lucide-react";
 import { CustomScrollArea } from "@/components/CustomScrollArea";
@@ -233,7 +230,6 @@ interface PinDetailModalContentProps {
   currentUserId: string | null;
   currentUserProfile: ProfileRow | null;
   isSupabaseReady: boolean;
-  groupNameById: Record<string, string>;
   demoCommentsByPinId?: Record<string, PinCommentWithProfile[]>;
   onDemoCommentsChange?: (
     pinId: string,
@@ -274,8 +270,6 @@ interface MemoCardBodyProps {
   card: MemoCardItem;
   cardIndex: number;
   totalCount: number;
-  pin: PinWithProfile;
-  groupNameById: Record<string, string>;
   currentUserId: string | null;
   isOwner: boolean;
   myComment: PinCommentWithProfile | null;
@@ -289,8 +283,6 @@ function MemoCardContent({
   card,
   cardIndex,
   totalCount,
-  pin,
-  groupNameById,
   currentUserId,
   isOwner,
   myComment,
@@ -353,42 +345,8 @@ function MemoCardContent({
         </div>
       )}
 
-      {/* 下部：左ラベル／公開範囲 ＋ 右アクションボタン */}
-      <div className="mt-3 flex items-end justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          {isAuthorCard ? (
-            <>
-              {pin.is_public && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-orange/10 text-brand-orange border border-brand-orange/30">
-                  <Globe className="w-3 h-3 shrink-0" />
-                  <span>全体</span>
-                </span>
-              )}
-              {pin.group_ids.map((gid) => (
-                <span
-                  key={gid}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-yellow/25 text-zinc-900 border border-brand-yellow/70"
-                >
-                  <Users className="w-3 h-3 shrink-0" />
-                  <span className="max-w-[140px] truncate">
-                    {groupNameById[gid] ?? "グループ"}
-                  </span>
-                </span>
-              ))}
-              {!pin.is_public && pin.group_ids.length === 0 && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-green/10 text-brand-green border border-brand-green/30">
-                  <Lock className="w-3 h-3 shrink-0" />
-                  <span>自分のみ</span>
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 text-zinc-600">
-              コメントメモ
-            </span>
-          )}
-        </div>
-
+      {/* 下部：右アクションボタン */}
+      <div className="mt-3 flex items-center justify-end">
         <div className="shrink-0">
           {isOwner ? (
             <button
@@ -429,7 +387,6 @@ function PinDetailModalContent({
   currentUserId,
   currentUserProfile,
   isSupabaseReady,
-  groupNameById,
   demoCommentsByPinId,
   onDemoCommentsChange,
   onRequireAuth,
@@ -1160,8 +1117,6 @@ function PinDetailModalContent({
                 card={nextCard}
                 cardIndex={safePeeledCount + 1}
                 totalCount={totalMemoCount}
-                pin={currentPin}
-                groupNameById={groupNameById}
                 currentUserId={currentUserId}
                 isOwner={isOwner}
                 myComment={myComment}
@@ -1203,8 +1158,6 @@ function PinDetailModalContent({
                 card={currentCard}
                 cardIndex={safePeeledCount}
                 totalCount={totalMemoCount}
-                pin={currentPin}
-                groupNameById={groupNameById}
                 currentUserId={currentUserId}
                 isOwner={isOwner}
                 myComment={myComment}
@@ -1303,7 +1256,6 @@ export function PinDetailModal({
   currentUserId,
   currentUserProfile,
   isSupabaseReady,
-  groupNameById,
   demoCommentsByPinId,
   onDemoCommentsChange,
   onRequireAuth,
@@ -1320,7 +1272,6 @@ export function PinDetailModal({
       currentUserId={currentUserId}
       currentUserProfile={currentUserProfile}
       isSupabaseReady={isSupabaseReady}
-      groupNameById={groupNameById}
       demoCommentsByPinId={demoCommentsByPinId}
       onDemoCommentsChange={onDemoCommentsChange}
       onRequireAuth={onRequireAuth}

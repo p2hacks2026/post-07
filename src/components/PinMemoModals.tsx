@@ -56,7 +56,7 @@ export function PinMemoComposerModal({
       onClose();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "メモの保存に失敗しました"
+        err instanceof Error ? err.message : "メモの保存に失敗しました",
       );
     } finally {
       setIsSaving(false);
@@ -76,7 +76,7 @@ export function PinMemoComposerModal({
           ? err.message
           : isPinMode
             ? "投稿の削除に失敗しました"
-            : "メモの削除に失敗しました"
+            : "メモの削除に失敗しました",
       );
     } finally {
       setIsDeleting(false);
@@ -191,7 +191,7 @@ export function PinMemoComposerModal({
                 type="button"
                 onClick={() => setConfirmDelete(true)}
                 disabled={isBusy}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 active:scale-95 disabled:opacity-50 transition"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold text-[#168a3b] bg-[#e2f0e7] hover:bg-red-100 active:scale-95 disabled:opacity-50 transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{isPinMode ? "投稿を削除" : "削除"}</span>
