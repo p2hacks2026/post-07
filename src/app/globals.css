@@ -279,7 +279,7 @@ body {
 
 .settings-member-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: #ffce4c transparent;
+  scrollbar-color: var(--brand-yellow) transparent;
 }
 .settings-member-scrollbar::-webkit-scrollbar {
   width: 7px;
@@ -289,7 +289,7 @@ body {
   margin-block: 6px;
 }
 .settings-member-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #ffce4c;
+  background-color: var(--brand-yellow);
   border-radius: 9999px;
 }
 

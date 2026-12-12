@@ -14,7 +14,6 @@ import { GroupSwitcher } from "@/components/GroupSwitcher";
 import {
   CaptureExclamationIcon,
   CapturePlusIcon,
-  NotificationBellIcon,
 } from "@/components/HomeOverlayIcons";
 import { PinDetailModal } from "@/components/PinDetailModal";
 import { PostPinModal } from "@/components/PostPinModal";
@@ -759,12 +758,6 @@ export function FieldworkApp({
     }
   };
 
-  const handleOpenGroupSettings = (group: GroupWithRole) => {
-    setActiveScope({ type: "group", groupId: group.id });
-    setActiveClusterNode(null);
-    setIsGroupSettingsOpen(true);
-  };
-
   const resetAuthSessionState = useCallback(() => {
     loadPinsRequestIdRef.current += 1;
     clearPinImageUrlCache();
@@ -900,19 +893,6 @@ export function FieldworkApp({
             </span>
           </button>
 
-          <button
-            type="button"
-            className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-brand-yellow shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-brand-yellow flex items-center justify-center transition hover:scale-105 active:scale-95"
-            aria-label="通知"
-            title="通知"
-          >
-            <NotificationBellIcon className="w-7 h-7 sm:w-8 sm:h-8" />
-            <span
-              className="absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-brand-orange"
-              aria-hidden="true"
-            />
-          </button>
-
           {activeGroup && (
             <GroupSettingsPopover
               group={activeGroup}
@@ -941,7 +921,6 @@ export function FieldworkApp({
         onGroupCreated={handleGroupCreated}
         onGroupJoined={handleGroupJoined}
         onRequireAuth={() => setIsProfileModalOpen(true)}
-        onOpenDetail={handleOpenGroupSettings}
       />
 
       {isAwayFromLocation && (
