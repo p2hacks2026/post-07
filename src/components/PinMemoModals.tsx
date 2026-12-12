@@ -5,6 +5,7 @@ import { Loader2, Trash2, X } from "lucide-react";
 import { CustomScrollTextarea } from "@/components/CustomScrollArea";
 
 interface PinMemoComposerModalProps {
+  mode?: "comment" | "pin";
   initialBody: string;
   hasExistingComment: boolean;
   onClose: () => void;
@@ -13,6 +14,7 @@ interface PinMemoComposerModalProps {
 }
 
 export function PinMemoComposerModal({
+  mode = "comment",
   initialBody,
   hasExistingComment,
   onClose,
@@ -25,13 +27,20 @@ export function PinMemoComposerModal({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const isPinMode = mode === "pin";
   const isBusy = isSaving || isDeleting;
   const trimmedBody = body.trim();
+  const canDelete = Boolean(onDelete && (isPinMode || hasExistingComment));
+  const modalTitle = isPinMode
+    ? "投稿のMEMOを編集"
+    : hasExistingComment
+      ? "自分のMEMOを編集"
+      : "自分のMEMOを書く";
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isBusy) return;
-    if (trimmedBody.length === 0) {
+    if (!isPinMode && trimmedBody.length === 0) {
       setErrorMsg("メモを入力してください");
       return;
     }
@@ -63,7 +72,11 @@ export function PinMemoComposerModal({
       onClose();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "メモの削除に失敗しました"
+        err instanceof Error
+          ? err.message
+          : isPinMode
+            ? "投稿の削除に失敗しました"
+            : "メモの削除に失敗しました"
       );
     } finally {
       setIsDeleting(false);
@@ -79,7 +92,7 @@ export function PinMemoComposerModal({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={hasExistingComment ? "自分のMEMOを編集" : "自分のMEMOを書く"}
+      aria-label={modalTitle}
     >
       <form
         onSubmit={(e) => void handleSave(e)}
@@ -92,11 +105,13 @@ export function PinMemoComposerModal({
               htmlFor="pin-comment-memo-input"
               className="text-sm font-black tracking-wide text-brand-orange"
             >
-              {hasExistingComment ? "自分のMEMOを編集" : "自分のMEMOを書く"}
+              {modalTitle}
             </label>
-            <span className="text-[11px] font-medium text-zinc-400">
-              1人1枚
-            </span>
+            {!isPinMode && (
+              <span className="text-[11px] font-medium text-zinc-400">
+                1人1枚
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -126,8 +141,12 @@ export function PinMemoComposerModal({
             setBody(e.target.value);
             if (errorMsg) setErrorMsg(null);
           }}
-          placeholder="この写真を見て気づいたことを書こう..."
-          aria-label="コメントメモを入力"
+          placeholder={
+            isPinMode
+              ? "この写真のメモを書こう..."
+              : "この写真を見て気づいたことを書こう..."
+          }
+          aria-label={isPinMode ? "投稿メモを入力" : "コメントメモを入力"}
           autoFocus
           className="block w-full resize-none bg-transparent border-0 focus:outline-none pr-4 text-sm text-zinc-800 memo-ruled-textarea min-h-[9.4rem]"
           trackInsetClassName="top-1 bottom-0 right-0"
@@ -140,7 +159,7 @@ export function PinMemoComposerModal({
         )}
 
         <div className="mt-4 flex items-center justify-between gap-2">
-          {hasExistingComment && onDelete ? (
+          {canDelete ? (
             confirmDelete ? (
               <div className="flex items-center gap-1.5">
                 <button
@@ -155,7 +174,7 @@ export function PinMemoComposerModal({
                       <span>削除中...</span>
                     </>
                   ) : (
-                    <span>削除する</span>
+                    <span>{isPinMode ? "投稿を削除する" : "削除する"}</span>
                   )}
                 </button>
                 <button
@@ -175,7 +194,7 @@ export function PinMemoComposerModal({
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 active:scale-95 disabled:opacity-50 transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>削除</span>
+                <span>{isPinMode ? "投稿を削除" : "削除"}</span>
               </button>
             )
           ) : (
@@ -184,7 +203,7 @@ export function PinMemoComposerModal({
 
           <button
             type="submit"
-            disabled={isBusy || trimmedBody.length === 0}
+            disabled={isBusy || (!isPinMode && trimmedBody.length === 0)}
             className="inline-flex items-center justify-center gap-1.5 px-6 py-2.5 rounded-full bg-brand-orange text-white text-sm font-extrabold shadow-md shadow-brand-orange/25 hover:bg-brand-orange-hover active:scale-95 disabled:opacity-50 transition"
           >
             {isSaving ? (
@@ -193,7 +212,9 @@ export function PinMemoComposerModal({
                 <span>保存中...</span>
               </>
             ) : (
-              <span>{hasExistingComment ? "更新する" : "メモを残す"}</span>
+              <span>
+                {isPinMode || hasExistingComment ? "更新する" : "メモを残す"}
+              </span>
             )}
           </button>
         </div>

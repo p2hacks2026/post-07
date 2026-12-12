@@ -882,6 +882,54 @@ export function FieldworkApp({
     }
   };
 
+  const handleUpdatePinCaption = async (
+    targetPin: PinWithProfile,
+    nextCaption: string | null,
+  ) => {
+    if (
+      supabaseReady &&
+      !targetPin.id.startsWith("demo-") &&
+      !targetPin.id.startsWith("local-") &&
+      !targetPin.id.startsWith("loadtest-")
+    ) {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("update_pin_caption", {
+        p_pin_id: targetPin.id,
+        p_caption: nextCaption,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      setDbPins((prev) =>
+        prev.map((p) =>
+          p.id === targetPin.id ? { ...p, caption: nextCaption } : p,
+        ),
+      );
+    } else if (targetPin.id.startsWith("loadtest-")) {
+      setLoadTestPins((prev) =>
+        prev.map((p) =>
+          p.id === targetPin.id ? { ...p, caption: nextCaption } : p,
+        ),
+      );
+    } else {
+      setDemoPins((prev) =>
+        prev.map((p) =>
+          p.id === targetPin.id ? { ...p, caption: nextCaption } : p,
+        ),
+      );
+    }
+
+    setActiveClusterNode((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        pins: prev.pins.map((p) =>
+          p.id === targetPin.id ? { ...p, caption: nextCaption } : p,
+        ),
+      };
+    });
+  };
+
   const handleDeletePin = async (targetPin: PinWithProfile) => {
     if (
       supabaseReady &&
@@ -895,8 +943,7 @@ export function FieldworkApp({
         .delete()
         .eq("id", targetPin.id);
       if (error) {
-        alert(`削除に失敗しました: ${error.message}`);
-        return;
+        throw new Error(`削除に失敗しました: ${error.message}`);
       }
       await removePinImagesFromStorage(supabase, [
         targetPin.image_path ?? extractPinImagePath(targetPin.image_url),
@@ -1414,6 +1461,7 @@ export function FieldworkApp({
           setIsProfileModalOpen(true);
         }}
         onClose={() => setActiveClusterNode(null)}
+        onUpdatePinCaption={handleUpdatePinCaption}
         onDeletePin={handleDeletePin}
       />
     </div>

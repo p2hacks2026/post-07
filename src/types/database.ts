@@ -395,6 +395,13 @@ export type Database = {
         };
         Returns: PinRow;
       };
+      update_pin_caption: {
+        Args: {
+          p_pin_id: string;
+          p_caption: string | null;
+        };
+        Returns: PinRow;
+      };
       upsert_pin_comment: {
         Args: {
           p_pin_id: string;

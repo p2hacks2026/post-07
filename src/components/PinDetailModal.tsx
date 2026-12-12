@@ -8,10 +8,7 @@ import {
   Layers,
   Lock,
   LogIn,
-  MessageSquarePlus,
-  Pencil,
   RotateCcw,
-  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -40,6 +37,10 @@ interface PinDetailModalProps {
   ) => void;
   onRequireAuth?: () => void;
   onClose: () => void;
+  onUpdatePinCaption: (
+    pin: PinWithProfile,
+    nextCaption: string | null
+  ) => Promise<void>;
   onDeletePin: (pin: PinWithProfile) => Promise<void>;
 }
 
@@ -234,7 +235,33 @@ interface PinDetailModalContentProps {
   ) => void;
   onRequireAuth?: () => void;
   onClose: () => void;
+  onUpdatePinCaption: (
+    pin: PinWithProfile,
+    nextCaption: string | null
+  ) => Promise<void>;
   onDeletePin: (pin: PinWithProfile) => Promise<void>;
+}
+
+function MemoPencilIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="w-3.5 h-3.5 shrink-0"
+      aria-hidden="true"
+    >
+      <g transform="rotate(30 12 12)">
+        <rect x="9.5" y="2.2" width="5" height="2.6" rx="0.5" fill="currentColor" />
+        <rect x="9.5" y="6.1" width="5" height="9.6" rx="0.4" fill="currentColor" />
+        <polygon
+          points="9.9,16.9 14.1,16.9 12,21.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+      </g>
+    </svg>
+  );
 }
 
 interface MemoCardBodyProps {
@@ -247,17 +274,8 @@ interface MemoCardBodyProps {
   isOwner: boolean;
   myComment: PinCommentWithProfile | null;
   interactive: boolean;
-  confirmDeletePinId: string | null;
-  isDeletingPin: boolean;
-  confirmDeleteCommentId: string | null;
-  deletingCommentId: string | null;
-  onStartDeletePin: (pinId: string) => void;
-  onCancelDeletePin: () => void;
-  onExecuteDeletePin: () => void;
-  onStartDeleteComment: (commentId: string) => void;
-  onCancelDeleteComment: () => void;
-  onExecuteDeleteComment: (commentId: string) => void;
-  onOpenComposer: () => void;
+  onOpenPinEditor: () => void;
+  onOpenCommentComposer: () => void;
   onRequireAuth?: () => void;
 }
 
@@ -271,23 +289,16 @@ function MemoCardContent({
   isOwner,
   myComment,
   interactive,
-  confirmDeletePinId,
-  isDeletingPin,
-  confirmDeleteCommentId,
-  deletingCommentId,
-  onStartDeletePin,
-  onCancelDeletePin,
-  onExecuteDeletePin,
-  onStartDeleteComment,
-  onCancelDeleteComment,
-  onExecuteDeleteComment,
-  onOpenComposer,
+  onOpenPinEditor,
+  onOpenCommentComposer,
   onRequireAuth,
 }: MemoCardBodyProps) {
   const isAuthorCard = card.kind === "author";
   const isMyCommentCard =
     card.kind === "comment" &&
     Boolean(currentUserId && card.userId === currentUserId);
+  const orangePillClass =
+    "inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-brand-orange text-white text-xs font-extrabold tracking-wide shadow-[0_3px_10px_rgba(255,133,0,0.32)] hover:bg-brand-orange-hover active:scale-95 transition";
 
   return (
     <>
@@ -373,97 +384,25 @@ function MemoCardContent({
         </div>
 
         <div className="shrink-0">
-          {isAuthorCard && isOwner ? (
-            confirmDeletePinId === pin.id ? (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={isDeletingPin}
-                  onClick={onExecuteDeletePin}
-                  className="px-2.5 py-1 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-50 transition"
-                >
-                  {isDeletingPin ? "削除中..." : "削除する"}
-                </button>
-                <button
-                  type="button"
-                  onClick={onCancelDeletePin}
-                  className="px-2 py-1 rounded-xl bg-zinc-100 text-zinc-600 text-xs font-semibold hover:bg-zinc-200 transition"
-                >
-                  戻る
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onStartDeletePin(pin.id)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 active:scale-95 transition"
-                aria-label="この投稿を削除"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>削除</span>
-              </button>
-            )
-          ) : isMyCommentCard && card.kind === "comment" ? (
-            confirmDeleteCommentId === card.commentId ? (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={deletingCommentId === card.commentId}
-                  onClick={() => onExecuteDeleteComment(card.commentId)}
-                  className="px-2.5 py-1 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-50 transition"
-                >
-                  {deletingCommentId === card.commentId
-                    ? "削除中..."
-                    : "削除する"}
-                </button>
-                <button
-                  type="button"
-                  onClick={onCancelDeleteComment}
-                  className="px-2 py-1 rounded-xl bg-zinc-100 text-zinc-600 text-xs font-semibold hover:bg-zinc-200 transition"
-                >
-                  戻る
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={onOpenComposer}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold text-brand-orange bg-brand-orange/10 hover:bg-brand-orange/15 active:scale-95 transition"
-                >
-                  <Pencil className="w-3 h-3" />
-                  <span>編集</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onStartDeleteComment(card.commentId)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 active:scale-95 transition"
-                  aria-label="自分のメモを削除"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>削除</span>
-                </button>
-              </div>
-            )
-          ) : !isOwner && currentUserId ? (
+          {isOwner ? (
             <button
               type="button"
-              onClick={onOpenComposer}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold bg-brand-orange text-white shadow-sm shadow-brand-orange/25 hover:bg-brand-orange-hover active:scale-95 transition"
+              onClick={onOpenPinEditor}
+              className={orangePillClass}
             >
-              {myComment ? (
-                <>
-                  <Pencil className="w-3 h-3" />
-                  <span>メモを編集</span>
-                </>
-              ) : (
-                <>
-                  <MessageSquarePlus className="w-3.5 h-3.5" />
-                  <span>メモを書く</span>
-                </>
-              )}
+              <span>メモを編集</span>
+              <MemoPencilIcon />
             </button>
-          ) : !isOwner && !currentUserId ? (
+          ) : currentUserId ? (
+            <button
+              type="button"
+              onClick={onOpenCommentComposer}
+              className={orangePillClass}
+            >
+              <span>{myComment ? "メモを編集" : "MEMOを書く"}</span>
+              <MemoPencilIcon />
+            </button>
+          ) : (
             <button
               type="button"
               onClick={() => onRequireAuth?.()}
@@ -472,7 +411,7 @@ function MemoCardContent({
               <LogIn className="w-3 h-3" />
               <span>ログインしてメモを書く</span>
             </button>
-          ) : null}
+          )}
         </div>
       </div>
     </>
@@ -489,21 +428,14 @@ function PinDetailModalContent({
   onDemoCommentsChange,
   onRequireAuth,
   onClose,
+  onUpdatePinCaption,
   onDeletePin,
 }: PinDetailModalContentProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [confirmDeletePinId, setConfirmDeletePinId] = useState<string | null>(
+  const [composerMode, setComposerMode] = useState<"pin" | "comment" | null>(
     null
   );
-  const [isDeletingPin, setIsDeletingPin] = useState(false);
-  const [confirmDeleteCommentId, setConfirmDeleteCommentId] = useState<
-    string | null
-  >(null);
-  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(
-    null
-  );
-  const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [peeledCount, setPeeledCount] = useState(0);
   const [peelRatio, setPeelRatio] = useState(0);
   const [cardSize, setCardSize] = useState({ width: 380, height: 150 });
@@ -618,15 +550,15 @@ function PinDetailModalContent({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (isComposerOpen) {
-        setIsComposerOpen(false);
+      if (composerMode !== null) {
+        setComposerMode(null);
       } else {
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isComposerOpen, onClose]);
+  }, [composerMode, onClose]);
 
   useEffect(() => {
     if (!isRemote) return;
@@ -696,8 +628,6 @@ function PinDetailModalContent({
       setPeeledCount((prev) => prev + 1);
       setIsFlyingOut(false);
       setPeelState(0);
-      setConfirmDeletePinId(null);
-      setConfirmDeleteCommentId(null);
     };
 
     const prefersReducedMotion =
@@ -732,10 +662,8 @@ function PinDetailModalContent({
   const resetPerPinUi = () => {
     clearAnimationTimers();
     pointerStateRef.current = null;
-    setConfirmDeletePinId(null);
-    setConfirmDeleteCommentId(null);
     setIsExpanded(false);
-    setIsComposerOpen(false);
+    setComposerMode(null);
     setPeeledCount(0);
     setPeelState(0);
     setIsDragging(false);
@@ -907,8 +835,6 @@ function PinDetailModalContent({
     setIsDragging(false);
     setPeelState(0);
     setPeeledCount(0);
-    setConfirmDeletePinId(null);
-    setConfirmDeleteCommentId(null);
     setIsRestoring(true);
     restoreTimerRef.current = window.setTimeout(() => {
       restoreTimerRef.current = null;
@@ -994,43 +920,32 @@ function PinDetailModalContent({
 
   const handleDeleteComment = async (commentId: string) => {
     const targetPinId = currentPin.id;
-    setDeletingCommentId(commentId);
-    try {
-      if (isRemote) {
-        const supabase = createClient();
-        const { error } = await supabase
-          .from("pin_comments")
-          .delete()
-          .eq("id", commentId);
-        if (error) {
-          throw new Error(error.message);
-        }
-        setRemoteCommentsByPinId((prev) => ({
-          ...prev,
-          [targetPinId]: (prev[targetPinId] ?? []).filter(
-            (c) => c.id !== commentId
-          ),
-        }));
-      } else {
-        const nextList = comments.filter((c) => c.id !== commentId);
-        onDemoCommentsChange?.(targetPinId, nextList);
+    if (isRemote) {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("pin_comments")
+        .delete()
+        .eq("id", commentId);
+      if (error) {
+        throw new Error(error.message);
       }
-      setConfirmDeleteCommentId(null);
-    } finally {
-      setDeletingCommentId(null);
+      setRemoteCommentsByPinId((prev) => ({
+        ...prev,
+        [targetPinId]: (prev[targetPinId] ?? []).filter(
+          (c) => c.id !== commentId
+        ),
+      }));
+    } else {
+      const nextList = comments.filter((c) => c.id !== commentId);
+      onDemoCommentsChange?.(targetPinId, nextList);
     }
   };
 
   const handleExecuteDeletePin = async () => {
-    setIsDeletingPin(true);
-    try {
-      await onDeletePin(currentPin);
-      resetPerPinUi();
-      if (pins.length <= 1) onClose();
-      else setActiveIndex(0);
-    } finally {
-      setIsDeletingPin(false);
-    }
+    await onDeletePin(currentPin);
+    resetPerPinUi();
+    if (pins.length <= 1) onClose();
+    else setActiveIndex(0);
   };
 
   const handleBackdropPointerDown = (e: React.PointerEvent) => {
@@ -1224,17 +1139,8 @@ function PinDetailModalContent({
                 isOwner={isOwner}
                 myComment={myComment}
                 interactive={false}
-                confirmDeletePinId={null}
-                isDeletingPin={false}
-                confirmDeleteCommentId={null}
-                deletingCommentId={null}
-                onStartDeletePin={() => {}}
-                onCancelDeletePin={() => {}}
-                onExecuteDeletePin={() => {}}
-                onStartDeleteComment={() => {}}
-                onCancelDeleteComment={() => {}}
-                onExecuteDeleteComment={() => {}}
-                onOpenComposer={() => {}}
+                onOpenPinEditor={() => {}}
+                onOpenCommentComposer={() => {}}
               />
             </div>
           )}
@@ -1276,17 +1182,8 @@ function PinDetailModalContent({
                 isOwner={isOwner}
                 myComment={myComment}
                 interactive={true}
-                confirmDeletePinId={confirmDeletePinId}
-                isDeletingPin={isDeletingPin}
-                confirmDeleteCommentId={confirmDeleteCommentId}
-                deletingCommentId={deletingCommentId}
-                onStartDeletePin={(id) => setConfirmDeletePinId(id)}
-                onCancelDeletePin={() => setConfirmDeletePinId(null)}
-                onExecuteDeletePin={() => void handleExecuteDeletePin()}
-                onStartDeleteComment={(id) => setConfirmDeleteCommentId(id)}
-                onCancelDeleteComment={() => setConfirmDeleteCommentId(null)}
-                onExecuteDeleteComment={(id) => void handleDeleteComment(id)}
-                onOpenComposer={() => setIsComposerOpen(true)}
+                onOpenPinEditor={() => setComposerMode("pin")}
+                onOpenCommentComposer={() => setComposerMode("comment")}
                 onRequireAuth={onRequireAuth}
               />
             </div>
@@ -1343,11 +1240,25 @@ function PinDetailModalContent({
         </div>
       </div>
 
-      {isComposerOpen && (
+      {composerMode === "pin" && (
         <PinMemoComposerModal
+          mode="pin"
+          initialBody={currentPin.caption ?? ""}
+          hasExistingComment={true}
+          onClose={() => setComposerMode(null)}
+          onSubmit={(body) =>
+            onUpdatePinCaption(currentPin, body.trim() || null)
+          }
+          onDelete={handleExecuteDeletePin}
+        />
+      )}
+
+      {composerMode === "comment" && (
+        <PinMemoComposerModal
+          mode="comment"
           initialBody={myComment?.body ?? ""}
           hasExistingComment={Boolean(myComment)}
-          onClose={() => setIsComposerOpen(false)}
+          onClose={() => setComposerMode(null)}
           onSubmit={handleSubmitComment}
           onDelete={
             myComment
@@ -1370,6 +1281,7 @@ export function PinDetailModal({
   onDemoCommentsChange,
   onRequireAuth,
   onClose,
+  onUpdatePinCaption,
   onDeletePin,
 }: PinDetailModalProps) {
   if (!clusterNode || clusterNode.pins.length === 0) return null;
@@ -1386,6 +1298,7 @@ export function PinDetailModal({
       onDemoCommentsChange={onDemoCommentsChange}
       onRequireAuth={onRequireAuth}
       onClose={onClose}
+      onUpdatePinCaption={onUpdatePinCaption}
       onDeletePin={onDeletePin}
     />
   );
