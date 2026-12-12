@@ -353,4 +353,54 @@ export class PinTextureManager {
     this.textureCache.set(cacheKey, texture);
     return texture;
   }
+
+  public getPinTopLogoTexture(url = "/pin-top-logo.png"): THREE.Texture {
+    const cacheKey = `top-logo:${url}`;
+    const cached = this.textureCache.get(cacheKey);
+    if (cached) return cached;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.textureCache.set(cacheKey, texture);
+
+    const drawLogo = (img: CachedPinImage) => {
+      if (!ctx) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, canvas.width, canvas.height);
+      texture.needsUpdate = true;
+      this.onTextureUpdate();
+    };
+
+    const cachedImg = this.imageCache.get(url);
+    if (cachedImg) {
+      drawLogo(cachedImg);
+      return texture;
+    }
+
+    if (url && !this.isInFailureCooldown(url)) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        this.imageCache.set(url, img);
+        drawLogo(img);
+      };
+      img.onerror = () => this.markFailed(url);
+      img.src = url;
+    }
+
+    return texture;
+  }
 }

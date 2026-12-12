@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import Supercluster, { type PointFeature } from "supercluster";
 import { ThreePinLayer } from "@/components/ThreePinLayer";
+import { CLUSTER_RADIUS_PX } from "@/components/three/pin-mesh-builder";
 import { applyCustomMapTheme } from "@/lib/map-style";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 
@@ -40,6 +41,7 @@ interface FieldworkMapProps {
   isFollowingUser: boolean;
   recenterRequestId?: number;
   cacheClearToken?: number;
+  isMapRevealed?: boolean;
   onUserDragStart: () => void;
   onSelectClusterNode: (node: ClusterNodeItem) => void;
   onMapCenterChange: (center: { lat: number; lng: number }) => void;
@@ -63,6 +65,7 @@ export function FieldworkMap({
   isFollowingUser,
   recenterRequestId = 0,
   cacheClearToken = 0,
+  isMapRevealed = true,
   onUserDragStart,
   onSelectClusterNode,
   onMapCenterChange,
@@ -83,6 +86,19 @@ export function FieldworkMap({
   const lastAwayRef = useRef(false);
   const prevRecenterRequestIdRef = useRef(recenterRequestId);
   const prevCacheClearTokenRef = useRef(cacheClearToken);
+  const isMapRevealedRef = useRef(isMapRevealed);
+  const lastClusterZoomRef = useRef<number | null>(null);
+  const lastClusterViewportRef = useRef<{
+    centerLng: number;
+    centerLat: number;
+    lngSpan: number;
+    latSpan: number;
+  } | null>(null);
+
+  useEffect(() => {
+    isMapRevealedRef.current = isMapRevealed;
+    threeLayerRef.current?.setMapRevealed(isMapRevealed);
+  }, [isMapRevealed]);
 
   useEffect(() => {
     if (cacheClearToken === prevCacheClearTokenRef.current) return;
@@ -132,15 +148,24 @@ export function FieldworkMap({
     if (!map || !threeLayer || !index) return;
 
     const zoom = Math.max(0, Math.min(20, Math.floor(map.getZoom())));
+    lastClusterZoomRef.current = zoom;
     const bounds = map.getBounds();
     const west = bounds.getWest();
     const south = bounds.getSouth();
     const east = bounds.getEast();
     const north = bounds.getNorth();
+    const lngSpan = Math.max(0.0001, east - west);
+    const latSpan = Math.max(0.0001, north - south);
+    lastClusterViewportRef.current = {
+      centerLng: (west + east) * 0.5,
+      centerLat: (south + north) * 0.5,
+      lngSpan,
+      latSpan,
+    };
 
-    // 表示維持用：画面より少し広い保持エリア（+25%余白）
-    const lngMargin = Math.max(0.0008, (east - west) * 0.25);
-    const latMargin = Math.max(0.0008, (north - south) * 0.25);
+    // 表示維持用：画面より一回り広い保持エリア（+70%余白）
+    const lngMargin = Math.max(0.002, lngSpan * 0.7);
+    const latMargin = Math.max(0.002, latSpan * 0.7);
     const outerBbox: [number, number, number, number] = [
       Math.max(-180, west - lngMargin),
       Math.max(-85, south - latMargin),
@@ -148,8 +173,14 @@ export function FieldworkMap({
       Math.min(85, north + latMargin),
     ];
 
-    const isInsideScreen = (lng: number, lat: number) =>
-      lng >= west && lng <= east && lat >= south && lat <= north;
+    // 画面端から丸アイコンが自然に入ってこられるよう +25% 余白で先読み配置する
+    const preloadLngMargin = lngSpan * 0.25;
+    const preloadLatMargin = latSpan * 0.25;
+    const isInsidePreloadArea = (lng: number, lat: number) =>
+      lng >= west - preloadLngMargin &&
+      lng <= east + preloadLngMargin &&
+      lat >= south - preloadLatMargin &&
+      lat <= north + preloadLatMargin;
 
     const rawClusters = index.getClusters(outerBbox, zoom);
     const pinLookup = pinMapRef.current;
@@ -182,7 +213,7 @@ export function FieldworkMap({
             .map((m) => m.id)
             .sort()
             .join("_")}`;
-          if (prevVisibleIds.has(clusterId) || isInsideScreen(lng, lat)) {
+          if (prevVisibleIds.has(clusterId) || isInsidePreloadArea(lng, lat)) {
             nextVisibleIds.add(clusterId);
             clusterNodes.push({
               clusterId,
@@ -197,7 +228,7 @@ export function FieldworkMap({
         const singlePin = pinLookup.get(props.pinId);
         if (singlePin) {
           const clusterId = `pin-${singlePin.id}`;
-          if (prevVisibleIds.has(clusterId) || isInsideScreen(lng, lat)) {
+          if (prevVisibleIds.has(clusterId) || isInsidePreloadArea(lng, lat)) {
             nextVisibleIds.add(clusterId);
             clusterNodes.push({
               clusterId,
@@ -293,7 +324,7 @@ export function FieldworkMap({
 
     pinMapRef.current = lookup;
     const sc = new Supercluster<PinPointProps>({
-      radius: 52, // 画面上約50px以内に重なるピンを1つの展開図「！」クラスタにまとめる
+      radius: CLUSTER_RADIUS_PX, // 最大スケール時の「！」サイズを基準に重なり判定範囲を決定
       maxZoom: 19,
     });
     sc.load(points);
@@ -330,7 +361,7 @@ export function FieldworkMap({
 
     map.on("load", () => {
       applyTheme();
-      const threeLayer = new ThreePinLayer();
+      const threeLayer = new ThreePinLayer(isMapRevealedRef.current);
       threeLayerRef.current = threeLayer;
       map.addLayer(threeLayer);
       if (userLocationRef.current) {
@@ -351,10 +382,30 @@ export function FieldworkMap({
       onUserDragStart();
     });
 
-    map.on("move", checkAwayFromLocation);
+    map.on("move", () => {
+      checkAwayFromLocation();
+      const prev = lastClusterViewportRef.current;
+      if (!prev) return;
+      const c = map.getCenter();
+      if (
+        Math.abs(c.lng - prev.centerLng) >= prev.lngSpan * 0.2 ||
+        Math.abs(c.lat - prev.centerLat) >= prev.latSpan * 0.2
+      ) {
+        recalculateClusters();
+      }
+    });
     map.on("resize", checkAwayFromLocation);
+    map.on("zoom", () => {
+      const nextZoomBucket = Math.max(
+        0,
+        Math.min(20, Math.floor(map.getZoom()))
+      );
+      if (lastClusterZoomRef.current !== nextZoomBucket) {
+        recalculateClusters();
+      }
+    });
 
-    // 軽量化のため、ズーム・移動完了時（moveend / zoomend）のみクラスタを再計算する
+    // ズーム・移動完了時（moveend / zoomend）にクラスタと中心座標を確定更新する
     const handleMoveOrZoomEnd = () => {
       const c = map.getCenter();
       onMapCenterChange({ lat: c.lat, lng: c.lng });

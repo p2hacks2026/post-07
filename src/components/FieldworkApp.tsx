@@ -1110,6 +1110,7 @@ export function FieldworkApp({
         isFollowingUser={isFollowingUser}
         recenterRequestId={recenterRequestId}
         cacheClearToken={cacheClearToken}
+        isMapRevealed={enableGeolocation}
         onUserDragStart={() => setIsFollowingUser(false)}
         onSelectClusterNode={handleSelectClusterNode}
         onMapCenterChange={(c) => setMapCenter(c)}
