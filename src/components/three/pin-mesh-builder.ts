@@ -1,5 +1,6 @@
 import * as maplibregl from "maplibre-gl";
 import * as THREE from "three";
+import { BRAND_COLORS } from "@/lib/theme-colors";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 import type { PinTextureManager } from "./pin-textures";
 
@@ -159,7 +160,7 @@ function drawAvatarTile(
     ctx.drawImage(img, sx, sy, minSide, minSide, offsetX, 0, size, size);
   } else {
     const initial = (pin.profiles?.name?.trim()[0] || "U").toUpperCase();
-    ctx.fillStyle = "#f97316";
+    ctx.fillStyle = BRAND_COLORS.orange;
     ctx.fillRect(offsetX, 0, size, size);
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 62px sans-serif";
@@ -178,7 +179,7 @@ function drawCounterBadge(
   height: number,
   fontSize = 54
 ): void {
-  ctx.fillStyle = "#4338ca";
+  ctx.fillStyle = BRAND_COLORS.green;
   ctx.fillRect(0, 0, width, height);
 
   ctx.strokeStyle = "#ffffff";
@@ -335,7 +336,7 @@ export function buildPinNodeObject(
   const groundRing = new THREE.Mesh(
     groundRingGeo,
     new THREE.MeshBasicMaterial({
-      color: sortedPins.length > 1 ? 0x4f46e5 : 0xf97316,
+      color: sortedPins.length > 1 ? BRAND_COLORS.green : BRAND_COLORS.orange,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.72,

@@ -108,7 +108,7 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
           />
         </div>
         <div className="px-[22px]">
-          <div className="border-b border-zinc-100 pt-[25px] text-[#FF8500]">
+          <div className="border-b border-zinc-100 pt-[25px] text-brand-orange">
             <h2 id="before-start-title" className="text-xl font-bold">
               はじめる前に
             </h2>
@@ -139,11 +139,11 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
               />
               <span
                 aria-hidden="true"
-                className="mr-2 flex h-3.75 w-3.75 shrink-0 items-center justify-center rounded border-1 border-[#FF8500] bg-transparent transition peer-focus-visible:ring-2 peer-focus-visible:ring-[#FF8500]/40 peer-focus-visible:ring-offset-1"
+                className="mr-2 flex h-3.75 w-3.75 shrink-0 items-center justify-center rounded border-1 border-brand-orange bg-transparent transition peer-focus-visible:ring-2 peer-focus-visible:ring-brand-orange/40 peer-focus-visible:ring-offset-1"
               >
                 {checked && (
                   <Check
-                    className="h-3.5 w-3.5 text-[#FF8500]"
+                    className="h-3.5 w-3.5 text-brand-orange"
                     strokeWidth={3}
                   />
                 )}
@@ -165,7 +165,7 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
               type="button"
               onClick={handleGoogleLogin}
               disabled={!checked || isRedirecting}
-              className={`${ACTION_BUTTON_BASE_CLASS} gap-2.5 bg-[#FF8500] px-[14px] py-[9px] text-white shadow-md hover:bg-[#e67800]`}
+              className={`${ACTION_BUTTON_BASE_CLASS} gap-2.5 bg-brand-orange px-[14px] py-[9px] text-white shadow-md hover:bg-brand-orange-hover`}
             >
               {isRedirecting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -179,7 +179,7 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
               type="button"
               onClick={handleGuest}
               disabled={!checked || isRedirecting}
-              className={`${ACTION_BUTTON_BASE_CLASS} border border-[#FF8500] bg-white px-4 py-3 text-[#FF8500] hover:bg-zinc-50`}
+              className={`${ACTION_BUTTON_BASE_CLASS} border border-brand-orange bg-white px-4 py-3 text-brand-orange hover:bg-zinc-50`}
             >
               ログインせずに見る
             </button>

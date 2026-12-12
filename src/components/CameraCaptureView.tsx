@@ -762,7 +762,7 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
         </button>
 
         {isDevFallback && (
-          <span className="px-3 py-1 rounded-full bg-amber-500/90 text-zinc-950 text-[11px] font-bold shadow">
+          <span className="px-3 py-1 rounded-full bg-brand-yellow/90 text-zinc-950 text-[11px] font-bold shadow">
             開発モード（PC / 前面カメラ）
           </span>
         )}
@@ -774,7 +774,7 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
               onClick={handleToggleTorch}
               className={`flex items-center justify-center w-10 h-10 rounded-full border backdrop-blur-md transition ${
                 torchOn
-                  ? "bg-amber-400 border-amber-300 text-zinc-950"
+                  ? "bg-brand-yellow border-brand-yellow text-zinc-950"
                   : "bg-black/50 border-white/15 text-white hover:bg-black/70"
               }`}
               aria-label="ライト切替"
@@ -864,7 +864,7 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
             onClick={handleShutter}
             disabled={status !== "ready" || isCapturing || isSwitchingLens}
             aria-label="写真を撮影"
-            className="w-20 h-20 rounded-full border-4 border-orange-500 p-1.5 flex items-center justify-center bg-black/35 shadow-[0_0_20px_rgba(249,115,22,0.28)] transition active:scale-95 disabled:opacity-40"
+            className="w-20 h-20 rounded-full border-4 border-brand-orange p-1.5 flex items-center justify-center bg-black/35 shadow-lg shadow-brand-orange/30 transition active:scale-95 disabled:opacity-40"
           >
             <span className="w-full h-full rounded-full bg-white flex items-center justify-center text-zinc-900">
               {isCapturing && <Loader2 className="w-6 h-6 animate-spin" />}
@@ -880,7 +880,7 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
       {/* 起動中スピナー（全画面オーバーレイ） */}
       {status === "loading" && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/85 px-6 text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-orange-400" />
+          <Loader2 className="w-8 h-8 animate-spin text-brand-orange" />
           <p className="text-sm font-semibold text-zinc-200">
             カメラを起動しています...
           </p>
@@ -897,7 +897,7 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
       {/* エラー／PCブロック画面（全画面オーバーレイ） */}
       {status === "error" && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-zinc-950/95 px-6 text-center">
-          <div className="w-16 h-16 rounded-full bg-orange-500/15 border border-orange-400/30 flex items-center justify-center text-orange-400">
+          <div className="w-16 h-16 rounded-full bg-brand-orange/15 border border-brand-orange/30 flex items-center justify-center text-brand-orange">
             {errorKind === "no-rear-camera" ? (
               <Smartphone className="w-8 h-8" />
             ) : (
@@ -955,7 +955,7 @@ function CameraSession({ onRetry, onCapture, onClose }: CameraSessionProps) {
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-orange-500 text-white text-xs font-bold hover:bg-orange-600 transition"
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-brand-orange text-white text-xs font-bold hover:bg-brand-orange-hover transition"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>再試行</span>

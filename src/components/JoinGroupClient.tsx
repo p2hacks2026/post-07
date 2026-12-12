@@ -198,7 +198,7 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
     <div className="min-h-dvh bg-zinc-100 flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-3xl bg-white shadow-xl border border-zinc-200/80 overflow-hidden">
         <div className="px-6 py-5 border-b border-zinc-100 flex items-center gap-3">
-          <span className="w-8 h-8 rounded-xl bg-orange-500 text-white font-black flex items-center justify-center text-base">
+          <span className="w-8 h-8 rounded-xl bg-brand-orange text-white font-black flex items-center justify-center text-base">
             !
           </span>
           <div>
@@ -212,7 +212,7 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
         <div className="p-6 space-y-5">
           {(status === "loading" || status === "joining") && (
             <div className="py-8 flex flex-col items-center gap-3 text-center">
-              <Loader2 className="w-8 h-8 text-orange-500 animate-spin" />
+              <Loader2 className="w-8 h-8 text-brand-orange animate-spin" />
               <p className="text-sm font-semibold text-zinc-700">
                 {status === "joining"
                   ? "グループに参加しています..."
@@ -223,7 +223,7 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
 
           {status === "joined" && (
             <div className="py-6 flex flex-col items-center gap-3 text-center">
-              <CheckCircle2 className="w-10 h-10 text-emerald-500" />
+              <CheckCircle2 className="w-10 h-10 text-brand-green" />
               <p className="text-base font-bold text-zinc-900">
                 {preview?.group_name ?? "グループ"} に参加しました
               </p>
@@ -234,8 +234,8 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
           {(status === "needs_auth" || status === "ready_to_join") &&
             preview && (
               <div className="space-y-5">
-                <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-100 space-y-2">
-                  <div className="flex items-center gap-2 text-indigo-700">
+                <div className="p-4 rounded-2xl bg-brand-green/10 border border-brand-green/25 space-y-2">
+                  <div className="flex items-center gap-2 text-brand-green">
                     <Users className="w-4 h-4 shrink-0" />
                     <span className="text-xs font-bold">招待されたグループ</span>
                   </div>
@@ -244,7 +244,7 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
                   </p>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600">
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                      <Clock className="w-3.5 h-3.5 text-brand-green" />
                       <span>有効期限: {formatInviteExpiry(preview.expires_at)}</span>
                     </span>
                     {preview.remaining_uses !== null && (
@@ -294,7 +294,7 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
                     <button
                       type="button"
                       onClick={handleConfirmJoin}
-                      className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-indigo-600 text-white font-bold text-sm shadow-lg shadow-indigo-600/25 hover:bg-indigo-700 transition"
+                      className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-brand-green text-white font-bold text-sm shadow-lg shadow-brand-green/25 hover:bg-brand-green-hover transition"
                     >
                       <UserPlus className="w-4 h-4" />
                       <span>このグループに参加する</span>
@@ -332,7 +332,7 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
                 <button
                   type="button"
                   onClick={handleRetry}
-                  className="w-full py-3 rounded-2xl bg-orange-500 text-white font-bold text-sm hover:bg-orange-600 transition"
+                  className="w-full py-3 rounded-2xl bg-brand-orange text-white font-bold text-sm hover:bg-brand-orange-hover transition"
                 >
                   再試行する
                 </button>

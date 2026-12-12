@@ -39,11 +39,11 @@ type PostFlowStep = "camera" | "animate" | "memo" | "share";
 function SelectionCircle({ selected }: { selected: boolean }) {
   return (
     <span
-      className="w-7 h-7 rounded-full border-2 border-[#FF7A00] flex items-center justify-center shrink-0 transition-transform"
+      className="w-7 h-7 rounded-full border-2 border-brand-orange flex items-center justify-center shrink-0 transition-transform"
       aria-hidden="true"
     >
       <span
-        className={`w-4 h-4 rounded-full bg-[#FF7A00] transition-transform duration-150 ${
+        className={`w-4 h-4 rounded-full bg-brand-orange transition-transform duration-150 ${
           selected ? "scale-100" : "scale-0"
         }`}
       />
@@ -308,7 +308,7 @@ function PostPinFlow({
             <button
               type="button"
               onClick={handleRetake}
-              className="w-10 h-10 rounded-full border-2 border-[#FF7A00] bg-white text-[#FF7A00] flex items-center justify-center hover:bg-orange-50 active:scale-95 transition"
+              className="w-10 h-10 rounded-full border-2 border-brand-orange bg-white text-brand-orange flex items-center justify-center hover:bg-brand-orange/10 active:scale-95 transition"
               aria-label="写真を撮り直す"
               title="写真を撮り直す"
             >
@@ -327,7 +327,7 @@ function PostPinFlow({
 
           {/* 今日のお題ピル */}
           <div className="shrink-0 px-1 mb-2">
-            <div className="w-full rounded-full bg-[#FF7A00] text-white px-6 py-3 shadow-sm">
+            <div className="w-full rounded-full bg-brand-orange text-white px-6 py-3 shadow-sm">
               <p className="text-[11px] font-bold text-white/95 leading-tight">
                 今日のお題
               </p>
@@ -357,7 +357,7 @@ function PostPinFlow({
             <div className="flex items-center justify-between mb-1">
               <label
                 htmlFor="post-memo-input"
-                className="text-sm font-black tracking-wide text-[#FF7A00]"
+                className="text-sm font-black tracking-wide text-brand-orange"
               >
                 MEMO
               </label>
@@ -383,7 +383,7 @@ function PostPinFlow({
               <button
                 type="button"
                 onClick={() => setStep("share")}
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-[#FF7A00] hover:text-[#e56d00] active:scale-95 transition py-1 px-2 rounded-full"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-brand-orange hover:text-brand-orange-hover active:scale-95 transition py-1 px-2 rounded-full"
               >
                 <span>{hasMemo ? "次へ" : "スキップする"}</span>
                 <ArrowRight className="w-5 h-5 stroke-[2.5]" />
@@ -411,7 +411,7 @@ function PostPinFlow({
               setStep("memo");
             }}
             disabled={isSubmitting}
-            className="w-11 h-11 rounded-full border-2 border-[#FF7A00] bg-white text-[#FF7A00] flex items-center justify-center hover:bg-orange-50 active:scale-95 transition disabled:opacity-50"
+            className="w-11 h-11 rounded-full border-2 border-brand-orange bg-white text-brand-orange flex items-center justify-center hover:bg-brand-orange/10 active:scale-95 transition disabled:opacity-50"
             aria-label="メモ画面に戻る"
             title="メモ画面に戻る"
           >
@@ -445,7 +445,7 @@ function PostPinFlow({
           </div>
 
           <div className="flex-1 min-w-0 flex flex-col gap-2.5">
-            <div className="rounded-full bg-[#FF7A00] text-white px-4 py-2 shadow-sm">
+            <div className="rounded-full bg-brand-orange text-white px-4 py-2 shadow-sm">
               <p className="text-[10px] font-bold text-white/95 leading-tight">
                 今日のお題
               </p>
@@ -455,7 +455,7 @@ function PostPinFlow({
             </div>
 
             <div className="rounded-2xl bg-white border border-zinc-200/90 shadow-[0_3px_14px_rgba(0,0,0,0.05)] px-3.5 py-2.5">
-              <p className="text-[10px] font-black text-[#FF7A00] tracking-wide mb-0.5">
+              <p className="text-[10px] font-black text-brand-orange tracking-wide mb-0.5">
                 MEMO
               </p>
               <div className="memo-ruled-preview h-[6.2rem] overflow-y-auto no-scrollbar text-[11px] text-zinc-700 whitespace-pre-wrap break-words">
@@ -468,7 +468,7 @@ function PostPinFlow({
         {/* 中央：投稿先を選ぶカード（複数選択可） */}
         <div className="flex-1 min-h-0 rounded-[28px] bg-white border border-zinc-200/90 shadow-[0_6px_24px_rgba(0,0,0,0.05)] px-6 py-5 flex flex-col">
           <div className="flex items-center justify-between shrink-0 mb-3">
-            <h2 className="text-xs font-extrabold text-[#FF7A00]">
+            <h2 className="text-xs font-extrabold text-brand-orange">
               投稿先を選ぶ
             </h2>
             <span className="text-[11px] font-semibold text-zinc-400">
@@ -559,7 +559,7 @@ function PostPinFlow({
             type="button"
             onClick={handleSubmit}
             disabled={isSubmitting}
-            className="min-w-[190px] inline-flex items-center justify-center gap-2 px-10 py-3.5 rounded-full bg-[#FF7A00] text-white font-extrabold text-base shadow-lg shadow-orange-500/30 hover:bg-[#ea6d00] active:scale-95 disabled:opacity-50 transition"
+            className="min-w-[190px] inline-flex items-center justify-center gap-2 px-10 py-3.5 rounded-full bg-brand-orange text-white font-extrabold text-base shadow-lg shadow-brand-orange/30 hover:bg-brand-orange-hover active:scale-95 disabled:opacity-50 transition"
           >
             {isSubmitting ? (
               <>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useId, useMemo, useRef, useState } from "react";
+import { BRAND_COLORS } from "@/lib/theme-colors";
 
 interface CameraZoomDialProps {
   zoom: number;
@@ -310,7 +311,7 @@ export function CameraZoomDial({
       onWheel={handleWheel}
       onKeyDown={handleKeyDown}
       style={{ width: DIAL_WIDTH, height: DIAL_HEIGHT }}
-      className={`relative select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70 rounded-3xl ${
+      className={`relative select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/70 rounded-3xl ${
         disabled
           ? "opacity-50 pointer-events-none"
           : "cursor-grab active:cursor-grabbing"
@@ -322,7 +323,7 @@ export function CameraZoomDial({
           showFloatingBadge ? "opacity-100" : "opacity-0"
         }`}
       >
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-900/90 border border-orange-500/45 text-[11px] font-bold font-mono text-orange-400 shadow">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-900/90 border border-brand-orange/45 text-[11px] font-bold font-mono text-brand-orange shadow">
           {isSwitchingLens ? "切替中..." : formatZoomLabel(clampedZoom)}
         </span>
       </div>
@@ -397,7 +398,7 @@ export function CameraZoomDial({
                   y2={y2}
                   stroke={
                     isCenterTick
-                      ? "#fb923c"
+                      ? BRAND_COLORS.orange
                       : tick.major
                         ? "rgba(255,255,255,0.78)"
                         : "rgba(255,255,255,0.3)"
@@ -413,7 +414,7 @@ export function CameraZoomDial({
         {/* 12時方向の固定オレンジ三角インジケータ */}
         <polygon
           points={`${CENTER_X - 4.5},25 ${CENTER_X + 4.5},25 ${CENTER_X},32.5`}
-          fill="#f97316"
+          fill={BRAND_COLORS.orange}
         />
       </svg>
 

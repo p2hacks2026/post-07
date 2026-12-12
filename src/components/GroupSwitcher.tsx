@@ -90,12 +90,12 @@ function RadioDot({ selected }: { selected: boolean }) {
   return (
     <span
       className={`w-[22px] h-[22px] rounded-full border-[1.75px] flex items-center justify-center shrink-0 transition-colors ${
-        selected ? "border-[#F58220] bg-white" : "border-[#F6C853] bg-white"
+        selected ? "border-brand-orange bg-white" : "border-brand-yellow bg-white"
       }`}
       aria-hidden="true"
     >
       {selected && (
-        <span className="w-[12px] h-[12px] rounded-full bg-[#F58220]" />
+        <span className="w-[12px] h-[12px] rounded-full bg-brand-orange" />
       )}
     </span>
   );
@@ -105,7 +105,7 @@ function CountBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   const label = count > 99 ? "99+" : String(count);
   return (
-    <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#F6C853] text-white text-[10px] font-extrabold leading-none shrink-0 -mt-2.5">
+    <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brand-yellow text-zinc-900 text-[10px] font-extrabold leading-none shrink-0 -mt-2.5">
       {label}
     </span>
   );
@@ -581,19 +581,19 @@ export function GroupSwitcher({
                   <button
                     type="button"
                     onClick={handleOpenCreate}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-left text-[13px] font-bold text-zinc-900 hover:bg-orange-50 transition"
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-left text-[13px] font-bold text-zinc-900 hover:bg-brand-orange/10 transition"
                     role="menuitem"
                   >
-                    <CreateRoomHomeIcon className="w-[22px] h-[22px] text-[#F58220] shrink-0" />
+                    <CreateRoomHomeIcon className="w-[22px] h-[22px] text-brand-orange shrink-0" />
                     <span>部屋を作成する</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleOpenJoin}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-left text-[13px] font-bold text-zinc-900 hover:bg-orange-50 transition"
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-left text-[13px] font-bold text-zinc-900 hover:bg-brand-orange/10 transition"
                     role="menuitem"
                   >
-                    <JoinRoomArrowIcon className="w-[22px] h-[22px] text-[#F58220] shrink-0" />
+                    <JoinRoomArrowIcon className="w-[22px] h-[22px] text-brand-orange shrink-0" />
                     <span>部屋に参加する</span>
                   </button>
                 </div>
@@ -603,8 +603,8 @@ export function GroupSwitcher({
                 <button
                   type="button"
                   onClick={() => setIsPlusMenuOpen((prev) => !prev)}
-                  className={`absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full flex items-center justify-center text-[#F58220] transition hover:bg-orange-50 active:scale-95 ${
-                    isPlusMenuOpen ? "bg-orange-50" : ""
+                  className={`absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full flex items-center justify-center text-brand-orange transition hover:bg-brand-orange/10 active:scale-95 ${
+                    isPlusMenuOpen ? "bg-brand-orange/10" : ""
                   }`}
                   aria-expanded={isPlusMenuOpen}
                   aria-haspopup="menu"
@@ -621,7 +621,7 @@ export function GroupSwitcher({
                       onSelectScope({ type: "mine" });
                       closeAll();
                     }}
-                    className="w-full flex items-center gap-3 py-2.5 pl-1 pr-6 rounded-2xl text-left hover:bg-orange-50/60 transition"
+                    className="w-full flex items-center gap-3 py-2.5 pl-1 pr-6 rounded-2xl text-left hover:bg-brand-orange/10 transition"
                     role="menuitemradio"
                     aria-checked={isMineSelected}
                   >
@@ -637,7 +637,7 @@ export function GroupSwitcher({
                       onSelectScope({ type: "public" });
                       closeAll();
                     }}
-                    className="w-full flex items-center gap-3 py-2.5 pl-1 pr-2 rounded-2xl text-left hover:bg-orange-50/60 transition"
+                    className="w-full flex items-center gap-3 py-2.5 pl-1 pr-2 rounded-2xl text-left hover:bg-brand-orange/10 transition"
                     role="menuitemradio"
                     aria-checked={isPublicSelected}
                   >
@@ -659,7 +659,7 @@ export function GroupSwitcher({
                     return (
                       <div
                         key={group.id}
-                        className="flex items-center gap-1 rounded-2xl hover:bg-orange-50/60 transition"
+                        className="flex items-center gap-1 rounded-2xl hover:bg-brand-orange/10 transition"
                       >
                         <button
                           type="button"
@@ -689,7 +689,7 @@ export function GroupSwitcher({
                             closeAll();
                             onOpenDetail(group);
                           }}
-                          className="p-2 rounded-xl text-zinc-400 hover:text-[#F58220] hover:bg-white transition shrink-0"
+                          className="p-2 rounded-xl text-zinc-400 hover:text-brand-orange hover:bg-white transition shrink-0"
                           title={`${group.name} の共有・設定`}
                           aria-label={`${group.name} の共有・設定`}
                         >
@@ -713,7 +713,7 @@ export function GroupSwitcher({
             <button
               type="button"
               onClick={closeAll}
-              className="w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-[#F38B1C] shadow-[0_4px_14px_rgba(0,0,0,0.14)] text-[#F58220] flex items-center justify-center transition hover:scale-105 active:scale-95 focus:outline-none"
+              className="w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-brand-orange shadow-[0_4px_14px_rgba(0,0,0,0.14)] text-brand-orange flex items-center justify-center transition hover:scale-105 active:scale-95 focus:outline-none"
               aria-label="切替メニューを閉じる"
               title="閉じる"
             >
@@ -731,10 +731,10 @@ export function GroupSwitcher({
               aria-haspopup="menu"
               aria-label={`マップ切替：${triggerLabel}`}
             >
-              <span className="relative z-10 w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-[#F38B1C] shadow-[0_4px_14px_rgba(0,0,0,0.14)] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+              <span className="relative z-10 w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-brand-orange shadow-[0_4px_14px_rgba(0,0,0,0.14)] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
                 <MyRoomUsersIcon className="w-10 h-10 sm:w-11 sm:h-11" />
                 <span
-                  className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border-[1.5px] border-[#F38B1C] text-[#F38B1C] flex items-center justify-center shadow-xs"
+                  className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border-[1.5px] border-brand-orange text-brand-orange flex items-center justify-center shadow-xs"
                   aria-hidden="true"
                 >
                   <SwapArrowsIcon className="w-3.5 h-3.5" />
@@ -781,7 +781,7 @@ export function GroupSwitcher({
                       if (createError) setCreateError(null);
                     }}
                     placeholder="デザ組"
-                    className="w-full px-4 py-2.5 rounded-2xl border-[1.5px] border-[#F5B041] bg-white text-[15px] font-bold text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:border-[#F58220] transition"
+                    className="w-full px-4 py-2.5 rounded-2xl border-[1.5px] border-brand-yellow bg-white text-[15px] font-bold text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:border-brand-orange transition"
                     autoFocus
                     required
                   />
@@ -805,7 +805,7 @@ export function GroupSwitcher({
                   <button
                     type="submit"
                     disabled={isCreating || !groupName.trim()}
-                    className="min-w-[132px] inline-flex items-center justify-center gap-1.5 px-7 py-2.5 rounded-full bg-[#F58220] text-white text-sm font-bold shadow-[0_4px_12px_rgba(245,130,32,0.35)] hover:bg-[#e57413] active:scale-95 disabled:opacity-50 transition"
+                    className="min-w-[132px] inline-flex items-center justify-center gap-1.5 px-7 py-2.5 rounded-full bg-brand-orange text-white text-sm font-bold shadow-lg shadow-brand-orange/30 hover:bg-brand-orange-hover active:scale-95 disabled:opacity-50 transition"
                   >
                     {isCreating ? (
                       <>
@@ -820,7 +820,7 @@ export function GroupSwitcher({
               </form>
             ) : (
               <div className="space-y-4">
-                <h2 className="text-[22px] font-extrabold text-[#F58220] leading-tight break-words">
+                <h2 className="text-[22px] font-extrabold text-brand-orange leading-tight break-words">
                   {createdGroup.name}
                 </h2>
 
@@ -831,13 +831,13 @@ export function GroupSwitcher({
                       {FIXED_INVITE_MAX_USES}回）
                     </span>
                     <div className="flex items-center gap-2">
-                      <div className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl border-[1.5px] border-[#F5B041] bg-white text-xs font-mono text-zinc-700 truncate select-all">
+                      <div className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl border-[1.5px] border-brand-yellow bg-white text-xs font-mono text-zinc-700 truncate select-all">
                         {buildGroupInviteUrl(createdInvite.token)}
                       </div>
                       <button
                         type="button"
                         onClick={handleCopyCreatedInvite}
-                        className="w-10 h-10 rounded-full flex items-center justify-center text-[#F58220] hover:bg-orange-50 active:scale-95 transition shrink-0"
+                        className="w-10 h-10 rounded-full flex items-center justify-center text-brand-orange hover:bg-brand-orange/10 active:scale-95 transition shrink-0"
                         aria-label="招待URLをコピー"
                         title="招待URLをコピー"
                       >
@@ -849,7 +849,7 @@ export function GroupSwitcher({
                       </button>
                     </div>
                     {hasCopiedInvite && (
-                      <p className="mt-1.5 text-[11px] font-bold text-[#F58220]">
+                      <p className="mt-1.5 text-[11px] font-bold text-brand-orange">
                         招待URLをコピーしました
                       </p>
                     )}
@@ -871,7 +871,7 @@ export function GroupSwitcher({
             <button
               type="button"
               onClick={returnToList}
-              className="absolute -bottom-3 -left-3 w-10 h-10 rounded-full bg-white border-[2px] border-[#F38B1C] shadow-[0_4px_12px_rgba(0,0,0,0.14)] text-[#F58220] flex items-center justify-center transition hover:scale-105 active:scale-95"
+              className="absolute -bottom-3 -left-3 w-10 h-10 rounded-full bg-white border-[2px] border-brand-orange shadow-[0_4px_12px_rgba(0,0,0,0.14)] text-brand-orange flex items-center justify-center transition hover:scale-105 active:scale-95"
               aria-label="一覧に戻る"
               title="一覧に戻る"
             >
@@ -910,7 +910,7 @@ export function GroupSwitcher({
                   value={joinInput}
                   onChange={(e) => handleJoinInputChange(e.target.value)}
                   placeholder="https://.../join/..."
-                  className="w-full px-3.5 py-2.5 rounded-2xl border-[1.5px] border-[#F5B041] bg-white text-xs font-mono text-zinc-800 placeholder:text-zinc-300 focus:outline-none focus:border-[#F58220] transition"
+                  className="w-full px-3.5 py-2.5 rounded-2xl border-[1.5px] border-brand-yellow bg-white text-xs font-mono text-zinc-800 placeholder:text-zinc-300 focus:outline-none focus:border-brand-orange transition"
                   autoFocus
                   required
                 />
@@ -924,10 +924,10 @@ export function GroupSwitcher({
               {(previewStatus === "loading" ||
                 previewStatus === "error" ||
                 (previewStatus === "ready" && joinPreview)) && (
-                <div className="rounded-2xl border-[1.5px] border-[#F5B041]/85 bg-white px-4 py-3.5 flex flex-col justify-center">
+                <div className="rounded-2xl border-[1.5px] border-brand-yellow/85 bg-white px-4 py-3.5 flex flex-col justify-center">
                   {previewStatus === "loading" && (
                     <div className="py-2 flex items-center justify-center gap-2 text-xs text-zinc-500">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#F58220]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-brand-orange" />
                       <span>部屋を確認しています...</span>
                     </div>
                   )}
@@ -945,7 +945,7 @@ export function GroupSwitcher({
                         <p className="text-[10px] font-bold text-zinc-400">
                           この部屋に参加します
                         </p>
-                        <p className="mt-0.5 text-[20px] font-extrabold text-[#F58220] leading-tight truncate">
+                        <p className="mt-0.5 text-[20px] font-extrabold text-brand-orange leading-tight truncate">
                           {joinPreview.group_name}
                         </p>
                       </div>
@@ -958,7 +958,7 @@ export function GroupSwitcher({
                               .map((m) => (
                                 <span
                                   key={m.id}
-                                  className="w-7 h-7 rounded-full border-2 border-white bg-orange-100 text-[#F58220] shadow-xs overflow-hidden flex items-center justify-center shrink-0"
+                                  className="w-7 h-7 rounded-full border-2 border-white bg-brand-orange/15 text-brand-orange shadow-xs overflow-hidden flex items-center justify-center shrink-0"
                                   title={m.name}
                                 >
                                   {m.icon_url ? (
@@ -1006,7 +1006,7 @@ export function GroupSwitcher({
                     previewStatus === "invalid" ||
                     previewStatus === "error"
                   }
-                  className="min-w-[144px] inline-flex items-center justify-center gap-1.5 px-7 py-2.5 rounded-full bg-[#F58220] text-white text-sm font-bold shadow-[0_4px_12px_rgba(245,130,32,0.35)] hover:bg-[#e57413] active:scale-95 disabled:opacity-50 transition"
+                  className="min-w-[144px] inline-flex items-center justify-center gap-1.5 px-7 py-2.5 rounded-full bg-brand-orange text-white text-sm font-bold shadow-lg shadow-brand-orange/30 hover:bg-brand-orange-hover active:scale-95 disabled:opacity-50 transition"
                 >
                   {isJoining ? (
                     <>
@@ -1023,7 +1023,7 @@ export function GroupSwitcher({
             <button
               type="button"
               onClick={returnToList}
-              className="absolute -bottom-3 -left-3 w-10 h-10 rounded-full bg-white border-[2px] border-[#F38B1C] shadow-[0_4px_12px_rgba(0,0,0,0.14)] text-[#F58220] flex items-center justify-center transition hover:scale-105 active:scale-95"
+              className="absolute -bottom-3 -left-3 w-10 h-10 rounded-full bg-white border-[2px] border-brand-orange shadow-[0_4px_12px_rgba(0,0,0,0.14)] text-brand-orange flex items-center justify-center transition hover:scale-105 active:scale-95"
               aria-label="一覧に戻る"
               title="一覧に戻る"
             >

@@ -1,4 +1,5 @@
 import React from "react";
+import { BRAND_COLORS } from "@/lib/theme-colors";
 
 interface IconProps {
   className?: string;
@@ -74,16 +75,16 @@ export function MyRoomUsersIcon({ className = "w-9 h-9" }: IconProps) {
       aria-hidden="true"
     >
       {/* 後ろ（右側）の人物：淡いイエロー */}
-      <circle cx="18.3" cy="9.6" r="3.5" fill="#F9CF58" />
+      <circle cx="18.3" cy="9.6" r="3.5" fill={BRAND_COLORS.yellow} />
       <path
         d="M12.4 20.5c0-2.95 2.55-5.1 5.9-5.1s5.9 2.15 5.9 5.1c0 0.72-0.58 1.3-1.3 1.3h-9.2c-0.72 0-1.3-0.58-1.3-1.3Z"
-        fill="#F9CF58"
+        fill={BRAND_COLORS.yellow}
       />
       {/* 前（左側）の人物：オレンジ */}
-      <circle cx="10.6" cy="10.8" r="3.9" fill="#F58220" />
+      <circle cx="10.6" cy="10.8" r="3.9" fill={BRAND_COLORS.orange} />
       <path
         d="M3.8 22.3c0-3.35 2.95-5.8 6.8-5.8s6.8 2.45 6.8 5.8c0 0.78-0.62 1.4-1.4 1.4H5.2c-0.78 0-1.4-0.62-1.4-1.4Z"
-        fill="#F58220"
+        fill={BRAND_COLORS.orange}
       />
     </svg>
   );

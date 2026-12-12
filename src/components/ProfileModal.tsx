@@ -261,7 +261,7 @@ function ProfileModalBody({
       <div className="w-full max-w-md rounded-3xl bg-white text-zinc-900 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
           <div className="flex items-center gap-2">
-            <User className="w-5 h-5 text-orange-500" />
+            <User className="w-5 h-5 text-brand-orange" />
             <h2 className="text-base font-bold">アカウント＆プロフィール設定</h2>
           </div>
           <button
@@ -298,13 +298,13 @@ function ProfileModalBody({
           ) : (
             <form onSubmit={handleSaveProfile} className="space-y-4">
               {!isSupabaseReady && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-2">
+                <div className="p-3 rounded-xl bg-brand-yellow/20 border border-brand-yellow/60 text-xs text-zinc-800 space-y-2">
                   <p className="font-semibold">
                     デモプレビューモード（Supabase未接続）
                   </p>
                   <p>
                     本番のGoogleログインを有効にするには{" "}
-                    <code className="font-mono bg-amber-100 px-1 rounded">
+                    <code className="font-mono bg-brand-yellow/35 px-1 rounded">
                       .env.local
                     </code>{" "}
                     を設定してください。現在もプロフィールの変更と3Dピン投稿をお試しいただけます。
@@ -314,7 +314,7 @@ function ProfileModalBody({
 
               <div className="flex flex-col items-center gap-3">
                 <label className="relative cursor-pointer group">
-                  <div className="w-20 h-20 rounded-full overflow-hidden bg-orange-100 border-2 border-orange-500 flex items-center justify-center shadow-md">
+                  <div className="w-20 h-20 rounded-full overflow-hidden bg-brand-orange/15 border-2 border-brand-orange flex items-center justify-center shadow-md">
                     {avatarPreview ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -323,12 +323,12 @@ function ProfileModalBody({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <span className="text-2xl font-bold text-orange-600">
+                      <span className="text-2xl font-bold text-brand-orange">
                         {(name.trim()[0] || "U").toUpperCase()}
                       </span>
                     )}
                   </div>
-                  <span className="absolute bottom-0 right-0 p-1.5 rounded-full bg-zinc-900 text-white shadow group-hover:bg-orange-500 transition">
+                  <span className="absolute bottom-0 right-0 p-1.5 rounded-full bg-zinc-900 text-white shadow group-hover:bg-brand-orange transition">
                     <Camera className="w-3.5 h-3.5" />
                   </span>
                   <input
@@ -353,7 +353,7 @@ function ProfileModalBody({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="例：Haruka (A班)"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-orange"
                   required
                 />
               </div>
@@ -362,7 +362,7 @@ function ProfileModalBody({
                 <button
                   type="submit"
                   disabled={isBusy}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-orange-500 text-white font-semibold text-sm shadow hover:bg-orange-600 disabled:opacity-50"
+                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-orange text-white font-semibold text-sm shadow hover:bg-brand-orange-hover disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" />
                   <span>{isSaving ? "保存中..." : "プロフィールを保存"}</span>
