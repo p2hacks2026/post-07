@@ -8,7 +8,8 @@ import type { ClusterNodeItem } from "@/types/database";
 import {
   PIN_AVATAR_Y,
   PIN_BOX_BODY_Y,
-  PIN_SPROUT_START_Y,
+  PIN_BOX_CLIP_Y,
+  PIN_BOX_SPROUT_START_Y,
   buildPinNodeObject,
   disposePinSlideshow,
   updatePinSlideshow,
@@ -16,14 +17,38 @@ import {
 } from "./three/pin-mesh-builder";
 import { PinTextureManager } from "./three/pin-textures";
 
-const EMERGE_DELAY_SEC = 0.08;
-const EMERGE_RISE_SEC = 0.62;
-const EMERGE_SETTLE_SEC = 0.38;
-const SPROUT_TOTAL_SEC = EMERGE_DELAY_SEC + EMERGE_RISE_SEC + EMERGE_SETTLE_SEC;
-const EMERGE_PEAK_Y = 0.36;
+const AVATAR_POP_SEC = 0.24;
+/** リロード直後にすでに画面内側へ表示されているピンは、マップ描画が落ち着いてから生やし始める */
+const EMERGE_RELOAD_DELAY_SEC = 0.75;
+/** リロード直後の初回表示とみなす猶予時間（位置情報移動や初回ピン取得を含む） */
+const INITIAL_RELOAD_WINDOW_MS = 1800;
+/** 通常時（ズーム合体など）に画面内側で生成されたピンはアイコン出現の直後に生やす */
+const EMERGE_INITIAL_DELAY_SEC = 0.18;
+/** 端でアイコン待機していたピンが内側に入ったときはすぐ生やし始める */
+const EMERGE_ENTER_DELAY_SEC = 0;
+/** 生え上がり(0.8秒)＋着地バウンス(0.4秒)＝合計1.2秒 */
+const EMERGE_RISE_SEC = 0.8;
+const EMERGE_SETTLE_SEC = 0.4;
+const EMERGE_PEAK_Y = 0.38;
+
+/** 「！」が生え始める画面内側の見やすいエリア（上側は「！」が上に伸びる分＋ヘッダー分を広めに確保） */
+const SPROUT_ZONE_LEFT = 0.15;
+const SPROUT_ZONE_RIGHT = 0.85;
+const SPROUT_ZONE_TOP = 0.38;
+const SPROUT_ZONE_BOTTOM = 0.84;
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeOutBack(t: number): number {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
 export class ThreePinLayer implements CustomLayerInterface {
@@ -36,8 +61,9 @@ export class ThreePinLayer implements CustomLayerInterface {
   private scene = new THREE.Scene();
   private renderer: THREE.WebGLRenderer | null = null;
 
-  /** 地面（worldY = 0）より下に潜っている部分を隠すクリップ面 */
-  private groundClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private clipPlaneNormalScratch = new THREE.Vector3();
+  private clipPlaneOriginScratch = new THREE.Vector3();
+  private screenProjectScratch = new THREE.Vector3();
 
   private nodes: ClusterNodeItem[] = [];
   private pinStates = new Map<
@@ -48,6 +74,7 @@ export class ThreePinLayer implements CustomLayerInterface {
   private textures: PinTextureManager;
 
   private isMapRevealed = true;
+  private initialRevealAt: number | null = null;
 
   private userLocation: { lat: number; lng: number } | null = null;
   private userLocationGroup: THREE.Group | null = null;
@@ -122,8 +149,10 @@ export class ThreePinLayer implements CustomLayerInterface {
     this.isMapRevealed = revealed;
     if (!wasRevealed && revealed) {
       const now = performance.now();
+      this.initialRevealAt = now;
       for (const { state } of this.pinStates.values()) {
         state.spawnTime = now;
+        state.sproutStartTime = null;
       }
       this.map?.triggerRepaint();
     }
@@ -218,6 +247,9 @@ export class ThreePinLayer implements CustomLayerInterface {
 
     // 新規出現ピン・複数枚合体で新たに構成されたクラスタを生成（spawnTime=now でにょきっと再アニメーション）
     const now = performance.now();
+    if (this.isMapRevealed && this.initialRevealAt === null && this.nodes.length > 0) {
+      this.initialRevealAt = now;
+    }
     for (const node of this.nodes) {
       const existing = this.pinStates.get(node.clusterId);
       if (existing) {
@@ -234,7 +266,6 @@ export class ThreePinLayer implements CustomLayerInterface {
         this.originMercator,
         this.originScale,
         this.textures,
-        this.groundClipPlane,
         nodeMeshes
       );
       this.pinStates.set(node.clusterId, { state, meshes: nodeMeshes });
@@ -325,6 +356,31 @@ export class ThreePinLayer implements CustomLayerInterface {
   render(_gl: WebGL2RenderingContext, args: CustomRenderMethodInput): void {
     if (!this.map || !this.renderer) return;
 
+    const rotX = new THREE.Matrix4().makeRotationAxis(
+      new THREE.Vector3(1, 0, 0),
+      Math.PI / 2
+    );
+    const m = new THREE.Matrix4().fromArray(
+      Array.from(args.defaultProjectionData.mainMatrix)
+    );
+    const l = new THREE.Matrix4()
+      .makeTranslation(
+        this.originMercator.x,
+        this.originMercator.y,
+        this.originMercator.z
+      )
+      .scale(
+        new THREE.Vector3(
+          this.originScale,
+          -this.originScale,
+          this.originScale
+        )
+      )
+      .multiply(rotX);
+
+    this.camera.projectionMatrix = m.multiply(l);
+    this.lastMainMatrix.copy(this.camera.projectionMatrix);
+
     const now = performance.now();
     const zoom = this.map.getZoom();
     const bearingRad = (this.map.getBearing() * Math.PI) / 180;
@@ -355,55 +411,132 @@ export class ThreePinLayer implements CustomLayerInterface {
       const idleWave = Math.sin(now * 0.0028 + state.spinPhase);
 
       // 複数枚合体時は枚数に応じて全体スケールを大きくする
-      state.group.scale.setScalar(visualScale * state.clusterScale);
+      const totalScale = visualScale * state.clusterScale;
+      state.group.scale.setScalar(totalScale);
       state.billboardGroup.rotation.set(0, -bearingRad, 0);
       state.billboardGroup.rotation.x = tiltBackRad;
 
-      // 地中からにょきっと生え、最後にぷるんと弾むアニメーション（単体・複数共通）
-      const sproutElapsed = elapsedSec - EMERGE_DELAY_SEC;
-      let emergeY = 0;
-      let scaleY = 1;
-      let scaleXZ = 1;
+      // アイコン球体の上端より上（PIN_BOX_CLIP_Y）を通るクリップ面を更新し、アイコンに被らずてっぺんの上から生えるようにする
+      this.clipPlaneNormalScratch
+        .set(0, 1, 0)
+        .applyQuaternion(state.billboardGroup.quaternion);
+      this.clipPlaneOriginScratch
+        .set(0, PIN_BOX_CLIP_Y * totalScale, 0)
+        .applyQuaternion(state.billboardGroup.quaternion)
+        .add(state.group.position);
+      state.boxClipPlane.setFromNormalAndCoplanarPoint(
+        this.clipPlaneNormalScratch,
+        this.clipPlaneOriginScratch
+      );
 
-      if (!this.isMapRevealed || sproutElapsed <= 0) {
-        emergeY = PIN_SPROUT_START_Y;
-        if (this.isMapRevealed) hasActiveAnimation = true;
-      } else if (sproutElapsed < EMERGE_RISE_SEC) {
-        hasActiveAnimation = true;
-        const p = sproutElapsed / EMERGE_RISE_SEC;
-        const riseEase = 1 - Math.pow(1 - p, 2.6);
-        emergeY =
-          PIN_SPROUT_START_Y + (EMERGE_PEAK_Y - PIN_SPROUT_START_Y) * riseEase;
-        const stretch = Math.sin(p * Math.PI) * 0.09;
-        scaleY = 1 + stretch;
-        scaleXZ = 1 / Math.sqrt(scaleY);
-      } else if (sproutElapsed < EMERGE_RISE_SEC + EMERGE_SETTLE_SEC) {
-        hasActiveAnimation = true;
-        const q = (sproutElapsed - EMERGE_RISE_SEC) / EMERGE_SETTLE_SEC;
-        emergeY =
-          EMERGE_PEAK_Y *
-          Math.pow(1 - q, 2) *
-          Math.abs(Math.cos(q * Math.PI * 1.5));
-        const wobble =
-          -Math.sin(q * Math.PI * 2.5) * Math.pow(1 - q, 1.5) * 0.085;
-        scaleY = 1 + wobble;
-        scaleXZ = 1 / Math.sqrt(scaleY);
+      // 画面の内側エリア（見やすい範囲）に入った瞬間に「！」のにょきっとアニメーションを開始する
+      if (this.isMapRevealed && state.sproutStartTime === null) {
+        this.screenProjectScratch
+          .copy(state.group.position)
+          .applyMatrix4(this.camera.projectionMatrix);
+        const nx = (this.screenProjectScratch.x + 1) * 0.5;
+        const ny = (1 - this.screenProjectScratch.y) * 0.5;
+        if (
+          this.screenProjectScratch.z >= -1 &&
+          this.screenProjectScratch.z <= 1 &&
+          nx >= SPROUT_ZONE_LEFT &&
+          nx <= SPROUT_ZONE_RIGHT &&
+          ny >= SPROUT_ZONE_TOP &&
+          ny <= SPROUT_ZONE_BOTTOM
+        ) {
+          state.sproutStartTime = now;
+        }
       }
 
-      state.exclamationGroup.position.y = emergeY;
-      state.exclamationGroup.scale.set(scaleXZ, scaleY, scaleXZ);
+      // 1) 下のアイコン球体が撮影位置にぽんと出現（画面端では丸アイコンのまま待機）
+      if (!this.isMapRevealed) {
+        state.avatarGroup.visible = false;
+        state.avatarGroup.scale.setScalar(0.001);
+      } else {
+        state.avatarGroup.visible = true;
+        const avatarT = Math.min(elapsedSec / AVATAR_POP_SEC, 1);
+        if (avatarT < 1) hasActiveAnimation = true;
+        state.avatarGroup.scale.setScalar(
+          Math.max(0.001, easeOutBack(avatarT))
+        );
+      }
 
-      state.avatarGroup.visible = true;
-      state.avatarGroup.scale.setScalar(1);
+      // 2) 内側エリア到達後、アイコンの中から「！」の縦棒がゆったりにょきっと生えてぷるんと弾む
+      let boxY = PIN_BOX_BODY_Y;
+      let scaleY = 1;
+      let scaleXZ = 1;
+      let postSproutSec = 0;
+      let floatFade = 0;
 
-      const floatFade = Math.min(
-        Math.max((elapsedSec - (SPROUT_TOTAL_SEC - 0.15)) / 0.35, 0),
-        1
-      );
-      state.boxBodyGroup.position.y = PIN_BOX_BODY_Y + idleWave * 0.08 * floatFade;
+      if (!this.isMapRevealed || state.sproutStartTime === null) {
+        state.boxBodyGroup.visible = false;
+        boxY = PIN_BOX_SPROUT_START_Y;
+      } else {
+        const isImmediatelyInside = state.sproutStartTime - state.spawnTime < 150;
+        const isInitialReloadPin =
+          isImmediatelyInside &&
+          this.initialRevealAt !== null &&
+          state.sproutStartTime - this.initialRevealAt <=
+            INITIAL_RELOAD_WINDOW_MS;
+        const emergeDelaySec = isInitialReloadPin
+          ? EMERGE_RELOAD_DELAY_SEC
+          : isImmediatelyInside
+            ? EMERGE_INITIAL_DELAY_SEC
+            : EMERGE_ENTER_DELAY_SEC;
+        const sinceSproutSec = Math.max(0, (now - state.sproutStartTime) / 1000);
+        const sproutElapsed = sinceSproutSec - emergeDelaySec;
+        const activeDurationSec = EMERGE_RISE_SEC + EMERGE_SETTLE_SEC;
+
+        if (sproutElapsed <= 0) {
+          state.boxBodyGroup.visible = false;
+          boxY = PIN_BOX_SPROUT_START_Y;
+          hasActiveAnimation = true;
+        } else if (sproutElapsed < EMERGE_RISE_SEC) {
+          state.boxBodyGroup.visible = true;
+          hasActiveAnimation = true;
+          const p = sproutElapsed / EMERGE_RISE_SEC;
+          const riseEase = 1 - Math.pow(1 - p, 2.3);
+          boxY =
+            PIN_BOX_SPROUT_START_Y +
+            (PIN_BOX_BODY_Y + EMERGE_PEAK_Y - PIN_BOX_SPROUT_START_Y) *
+              riseEase;
+          // アイコンのてっぺんから細めに生え始め、伸びながら本来の太さへ広がる
+          const widthFactor =
+            0.4 + 0.6 * easeOutCubic(Math.min(p / 0.45, 1));
+          const stretch = Math.sin(p * Math.PI) * 0.1;
+          scaleY = 1 + stretch;
+          scaleXZ = (1 / Math.sqrt(scaleY)) * widthFactor;
+        } else if (sproutElapsed < activeDurationSec) {
+          state.boxBodyGroup.visible = true;
+          hasActiveAnimation = true;
+          const q = (sproutElapsed - EMERGE_RISE_SEC) / EMERGE_SETTLE_SEC;
+          const bounceOffset =
+            EMERGE_PEAK_Y *
+            Math.pow(1 - q, 1.9) *
+            Math.abs(Math.cos(q * Math.PI * 1.5));
+          boxY = PIN_BOX_BODY_Y + bounceOffset;
+          const wobble =
+            -Math.sin(q * Math.PI * 2.5) * Math.pow(1 - q, 1.4) * 0.095;
+          scaleY = 1 + wobble;
+          scaleXZ = 1 / Math.sqrt(scaleY);
+        } else {
+          state.boxBodyGroup.visible = true;
+          postSproutSec = sproutElapsed - activeDurationSec;
+        }
+
+        floatFade = Math.min(
+          Math.max((sproutElapsed - (activeDurationSec - 0.15)) / 0.4, 0),
+          1
+        );
+      }
+
+      // 待機中の浮遊は上方向（0〜+0.14）のみにし、クリップ面より下へ沈まないようにする
+      state.boxBodyGroup.position.y =
+        boxY + (idleWave + 1) * 0.07 * floatFade;
+      state.boxBodyGroup.scale.set(scaleXZ, scaleY, scaleXZ);
 
       if (state.slideshow && state.slideshow.pins.length > 1) {
-        const slideshowElapsed = Math.max(0, elapsedSec - SPROUT_TOTAL_SEC);
+        const slideshowElapsed = postSproutSec;
         const period = 5.0;
         const slideSec = 0.5;
         const holdSec = Math.max(0.1, period - slideSec);
@@ -434,31 +567,6 @@ export class ThreePinLayer implements CustomLayerInterface {
         state.exclamationGroup.rotation.y = elapsedSec * 0.85 + state.spinPhase;
       }
     }
-
-    const rotX = new THREE.Matrix4().makeRotationAxis(
-      new THREE.Vector3(1, 0, 0),
-      Math.PI / 2
-    );
-    const m = new THREE.Matrix4().fromArray(
-      Array.from(args.defaultProjectionData.mainMatrix)
-    );
-    const l = new THREE.Matrix4()
-      .makeTranslation(
-        this.originMercator.x,
-        this.originMercator.y,
-        this.originMercator.z
-      )
-      .scale(
-        new THREE.Vector3(
-          this.originScale,
-          -this.originScale,
-          this.originScale
-        )
-      )
-      .multiply(rotX);
-
-    this.camera.projectionMatrix = m.multiply(l);
-    this.lastMainMatrix.copy(this.camera.projectionMatrix);
 
     this.renderer.resetState();
     this.renderer.render(this.scene, this.camera);

@@ -5,8 +5,16 @@ import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 import type { PinTextureManager } from "./pin-textures";
 
 export const PIN_AVATAR_Y = 0.86;
-export const PIN_BOX_BODY_Y = 3.46;
-export const PIN_SPROUT_START_Y = -6.0;
+export const PIN_AVATAR_RADIUS = 0.5;
+export const PIN_AVATAR_TOP_Y = PIN_AVATAR_Y + PIN_AVATAR_RADIUS;
+export const PIN_BOX_HEIGHT = 3.6;
+/** 真上視点(pitch=0)で斜めに傾けた状態でも「！」の棒が丸アイコンに被らない下端Y位置 */
+export const PIN_BOX_BOTTOM_Y = 1.94;
+export const PIN_BOX_BODY_Y = PIN_BOX_BOTTOM_Y + PIN_BOX_HEIGHT / 2;
+/** 下面キャップの浮動小数点チラつきを防ぎつつ、アイコン直上でクリップするY位置 */
+export const PIN_BOX_CLIP_Y = PIN_BOX_BOTTOM_Y - 0.01;
+/** クリップ面（PIN_BOX_CLIP_Y）の直下に棒全体が収まる開始Y位置 */
+export const PIN_BOX_SPROUT_START_Y = PIN_BOX_CLIP_Y - PIN_BOX_HEIGHT / 2;
 
 export const BASE_CLUSTER_RADIUS_PX = 52;
 export const MAX_CLUSTER_SCALE = 1.8;
@@ -49,9 +57,12 @@ export interface PinAnimationState {
   exclamationGroup: THREE.Group;
   boxBodyGroup: THREE.Group;
   avatarGroup: THREE.Group;
+  boxClipPlane: THREE.Plane;
   slideshow?: PinSlideshowControl;
   clusterScale: number;
   spawnTime: number;
+  /** 画面の内側エリアに入って「！」の棒が生え始めた時刻（未発火なら null） */
+  sproutStartTime: number | null;
   spinPhase: number;
   node: ClusterNodeItem;
   baseMercator: maplibregl.MercatorCoordinate;
@@ -263,7 +274,6 @@ function createAvatarSphere(
   avatarGroup: THREE.Group,
   sphereRadius: number,
   avatarTexture: THREE.Texture,
-  groundClipPlane: THREE.Plane,
   node: ClusterNodeItem,
   interactiveMeshes: THREE.Object3D[]
 ): void {
@@ -273,7 +283,6 @@ function createAvatarSphere(
     sphereGeo,
     new THREE.MeshBasicMaterial({
       map: avatarTexture,
-      clippingPlanes: [groundClipPlane],
     })
   );
   sphereMesh.userData = { clusterNode: node };
@@ -289,7 +298,7 @@ function createExclamationBoxMeshes(
   boxDepth: number,
   photoTexture: THREE.Texture,
   topLogoTexture: THREE.Texture,
-  groundClipPlane: THREE.Plane,
+  boxClipPlane: THREE.Plane,
   node: ClusterNodeItem,
   interactiveMeshes: THREE.Object3D[]
 ): void {
@@ -302,7 +311,7 @@ function createExclamationBoxMeshes(
   const boxMaterial = new THREE.MeshBasicMaterial({
     map: photoTexture,
     side: THREE.DoubleSide,
-    clippingPlanes: [groundClipPlane],
+    clippingPlanes: [boxClipPlane],
   });
 
   const frontMesh = new THREE.Mesh(
@@ -345,7 +354,7 @@ function createExclamationBoxMeshes(
     new THREE.MeshBasicMaterial({
       map: topLogoTexture,
       side: THREE.DoubleSide,
-      clippingPlanes: [groundClipPlane],
+      clippingPlanes: [boxClipPlane],
     })
   );
   topCapMesh.position.y = boxHeight / 2;
@@ -371,7 +380,6 @@ export function buildPinNodeObject(
   originMercator: maplibregl.MercatorCoordinate,
   originScale: number,
   textures: PinTextureManager,
-  groundClipPlane: THREE.Plane,
   interactiveMeshes: THREE.Object3D[]
 ): PinAnimationState {
   const sortedPins = [...node.pins].sort(
@@ -380,6 +388,7 @@ export function buildPinNodeObject(
   );
 
   const clusterScale = getClusterPinScale(sortedPins.length);
+  const boxClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   const baseMercator = maplibregl.MercatorCoordinate.fromLngLat(
     [node.longitude, node.latitude],
@@ -397,8 +406,6 @@ export function buildPinNodeObject(
   rootGroup.add(billboardGroup);
 
   const exclamationGroup = new THREE.Group();
-  // 初期フレームで一瞬飛び出さないよう地中から開始
-  exclamationGroup.position.y = PIN_SPROUT_START_Y;
   billboardGroup.add(exclamationGroup);
 
   const boxBodyGroup = new THREE.Group();
@@ -406,14 +413,17 @@ export function buildPinNodeObject(
 
   // 下部（常に1つのアイコン球体パーツ）
   avatarGroup.position.set(0, PIN_AVATAR_Y, 0);
+  avatarGroup.scale.setScalar(0.001);
   exclamationGroup.add(avatarGroup);
 
-  const sphereRadius = 0.5;
+  const sphereRadius = PIN_AVATAR_RADIUS;
   const boxWidth = 1.0;
-  const boxHeight = 3.6;
+  const boxHeight = PIN_BOX_HEIGHT;
   const boxDepth = 1.0;
 
-  boxBodyGroup.position.set(0, PIN_BOX_BODY_Y, 0);
+  // 初期フレームで一瞬飛び出さないようアイコン位置の奥に隠して開始
+  boxBodyGroup.position.set(0, PIN_BOX_SPROUT_START_Y, 0);
+  boxBodyGroup.visible = false;
   exclamationGroup.add(boxBodyGroup);
 
   const topLogoTexture = textures.getPinTopLogoTexture();
@@ -428,7 +438,6 @@ export function buildPinNodeObject(
       avatarGroup,
       sphereRadius,
       avatarTex,
-      groundClipPlane,
       node,
       interactiveMeshes
     );
@@ -443,7 +452,7 @@ export function buildPinNodeObject(
       boxDepth,
       photoTexture,
       topLogoTexture,
-      groundClipPlane,
+      boxClipPlane,
       node,
       interactiveMeshes
     );
@@ -454,8 +463,10 @@ export function buildPinNodeObject(
       exclamationGroup,
       boxBodyGroup,
       avatarGroup,
+      boxClipPlane,
       clusterScale,
       spawnTime: now,
+      sproutStartTime: null,
       spinPhase: (baseMercator.x + baseMercator.y) * 10000,
       node,
       baseMercator,
@@ -509,7 +520,6 @@ export function buildPinNodeObject(
     avatarGroup,
     sphereRadius,
     avatarTexture,
-    groundClipPlane,
     node,
     interactiveMeshes
   );
@@ -521,7 +531,7 @@ export function buildPinNodeObject(
     boxDepth,
     photoTexture,
     topLogoTexture,
-    groundClipPlane,
+    boxClipPlane,
     node,
     interactiveMeshes
   );
@@ -532,9 +542,11 @@ export function buildPinNodeObject(
     exclamationGroup,
     boxBodyGroup,
     avatarGroup,
+    boxClipPlane,
     slideshow,
     clusterScale,
     spawnTime: now,
+    sproutStartTime: null,
     spinPhase: (baseMercator.x + baseMercator.y) * 10000,
     node,
     baseMercator,
