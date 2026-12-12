@@ -82,6 +82,19 @@ export type PinGroupRow = {
   created_at: string;
 };
 
+export type PinCommentRow = {
+  id: string;
+  pin_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PinCommentWithProfile = PinCommentRow & {
+  profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
+};
+
 export type PinWithProfile = PinRow & {
   profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
   group_ids: string[];
@@ -288,6 +301,41 @@ export type Database = {
           },
         ];
       };
+      pin_comments: {
+        Row: PinCommentRow;
+        Insert: {
+          id?: string;
+          pin_id: string;
+          user_id: string;
+          body: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          pin_id?: string;
+          user_id?: string;
+          body?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pin_comments_pin_id_fkey";
+            columns: ["pin_id"];
+            isOneToOne: false;
+            referencedRelation: "pins";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pin_comments_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -346,6 +394,13 @@ export type Database = {
           p_topic?: string | null;
         };
         Returns: PinRow;
+      };
+      upsert_pin_comment: {
+        Args: {
+          p_pin_id: string;
+          p_body: string;
+        };
+        Returns: PinCommentRow;
       };
     };
     Enums: {
