@@ -1,7 +1,5 @@
 import { cookies } from "next/headers";
-import { BeforeStartModal } from "@/components/BeforeStartModal";
-import { FieldworkApp } from "@/components/FieldworkApp";
-import { OnboardingScreen } from "@/components/OnboardingScreen";
+import { HomeClient } from "@/components/HomeClient";
 import { getCurrentTopicState } from "@/lib/daily-topics";
 import {
   NOTICE_AGREED_KEY,
@@ -26,14 +24,11 @@ export default async function HomePage({
   const isLoggedIn = hasSupabaseAuthCookie(cookieStore.getAll());
 
   return (
-    <>
-      <FieldworkApp
-        initialGroupId={initialGroupId}
-        initialTopicState={initialTopicState}
-      />
-      {/* ロゴアニメーション(z-1000)の下に重ねておき、フェードアウトで現れるようにする */}
-      <BeforeStartModal initialVisible={!hasAgreedNotice && !isLoggedIn} />
-      <OnboardingScreen initialVisible={!hasSeenOnboarding} />
-    </>
+    <HomeClient
+      initialGroupId={initialGroupId}
+      initialTopicState={initialTopicState}
+      initialShowBeforeStart={!hasAgreedNotice && !isLoggedIn}
+      initialShowOnboarding={!hasSeenOnboarding}
+    />
   );
 }
