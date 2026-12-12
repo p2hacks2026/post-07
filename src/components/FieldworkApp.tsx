@@ -31,9 +31,9 @@ import { DEMO_GROUPS, DEMO_PIN_COMMENTS, DEMO_PINS } from "@/lib/demo-pins";
 import {
   type ActiveTopicState,
   doesPinMatchTopic,
-  getCurrentTopicState,
 } from "@/lib/daily-topics";
 import { generateLoadTestGridPins } from "@/lib/load-test-pins";
+import { isRemotePinId } from "@/lib/memo-peel";
 import {
   createClient,
   isProductionSupabaseConfigError,
@@ -55,10 +55,11 @@ import {
 } from "@/lib/avatar-storage";
 import {
   clearPinDraftsForOwner,
-  deletePinDraft,
-  listPinDrafts,
   type PinDraft,
 } from "@/lib/pin-drafts";
+import { useDailyTopicState } from "@/hooks/useDailyTopicState";
+import { useFieldworkDrafts } from "@/hooks/useFieldworkDrafts";
+import { useUserLocationWatch } from "@/hooks/useUserLocationWatch";
 import type {
   ClusterNodeItem,
   GroupRow,
@@ -69,6 +70,7 @@ import type {
   PinWithProfile,
   ProfileRow,
 } from "@/types/database";
+
 
 const DEFAULT_CENTER = {
   lat: Number(process.env.NEXT_PUBLIC_DEFAULT_LAT || 41.84245503141134),
@@ -116,9 +118,7 @@ export function FieldworkApp({
 }: FieldworkAppProps) {
   const supabaseReady = isSupabaseConfigured();
   const isProdConfigError = isProductionSupabaseConfigError();
-  const [topicState, setTopicState] = useState<ActiveTopicState>(
-    () => initialTopicState ?? getCurrentTopicState(),
-  );
+  const topicState = useDailyTopicState(initialTopicState);
   const dailyTopic = topicState.topic;
   const dailyTopicLabel = topicState.label;
   const [isTopicFilterActive, setIsTopicFilterActive] = useState(false);
@@ -174,14 +174,6 @@ export function FieldworkApp({
   });
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [isDraftListOpen, setIsDraftListOpen] = useState(false);
-  const [drafts, setDrafts] = useState<PinDraft[]>([]);
-  const [activeDraft, setActiveDraft] = useState<{
-    draft: PinDraft;
-    previewUrl: string;
-  } | null>(null);
-  const activeDraftUrlRef = useRef<string | null>(null);
-  const [draftToast, setDraftToast] = useState<string | null>(null);
-  const draftToastTimerRef = useRef<number | null>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isGroupSettingsOpen, setIsGroupSettingsOpen] = useState(false);
   const [cacheClearToken, setCacheClearToken] = useState(0);
@@ -189,10 +181,8 @@ export function FieldworkApp({
     lat: DEFAULT_CENTER.lat,
     lng: DEFAULT_CENTER.lng,
   });
-  const [userLocation, setUserLocation] = useState<{
-    lat: number;
-    lng: number;
-  } | null>(null);
+  const { userLocation, refreshCurrentLocation } =
+    useUserLocationWatch(enableGeolocation);
   const [isFollowingUser, setIsFollowingUser] = useState(true);
   const [isAwayFromLocation, setIsAwayFromLocation] = useState(false);
   const [recenterRequestId, setRecenterRequestId] = useState(0);
@@ -200,7 +190,18 @@ export function FieldworkApp({
   const myGroups = supabaseReady ? dbGroups : demoGroups;
   const isLoggedIn = Boolean(userId);
   const draftOwnerKey = supabaseReady ? userId : (userId ?? "demo-user-a");
-  const visibleDrafts = draftOwnerKey ? drafts : [];
+  const {
+    visibleDrafts,
+    activeDraft,
+    draftToast,
+    clearActiveDraft,
+    startResumingDraft,
+    handleDraftSaved,
+    handleDeleteDraft,
+    consumeDraft,
+    resetDraftSessionState,
+  } = useFieldworkDrafts(draftOwnerKey);
+
   const activeGroup =
     activeScope.type === "group"
       ? (myGroups.find((g) => g.id === activeScope.groupId) ?? null)
@@ -220,58 +221,6 @@ export function FieldworkApp({
     );
   }, [initialAuthError]);
 
-  useEffect(() => {
-    const refreshDailyTopic = () => {
-      const next = getCurrentTopicState();
-      setTopicState((prev) =>
-        prev.topic === next.topic &&
-        prev.label === next.label &&
-        prev.specialSchedule?.id === next.specialSchedule?.id
-          ? prev
-          : next,
-      );
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        refreshDailyTopic();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    const intervalId = window.setInterval(refreshDailyTopic, 60_000);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.clearInterval(intervalId);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!enableGeolocation) return;
-    if (typeof navigator === "undefined" || !navigator.geolocation) return;
-
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        setUserLocation({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
-      },
-      () => {
-        // 位置情報が拒否・取得不可の場合はデフォルト位置のまま表示
-      },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 5000,
-        timeout: 10000,
-      },
-    );
-
-    return () => {
-      navigator.geolocation.clearWatch(watchId);
-    };
-  }, [enableGeolocation]);
 
   const loadPins = useCallback(
     async (isAuthenticated?: boolean) => {
@@ -788,51 +737,6 @@ export function FieldworkApp({
     return { publicPinCount: publicCount, groupPinCounts: byGroup };
   }, [activePinsSource]);
 
-  const revokeActiveDraftUrl = useCallback(() => {
-    if (activeDraftUrlRef.current) {
-      URL.revokeObjectURL(activeDraftUrlRef.current);
-      activeDraftUrlRef.current = null;
-    }
-  }, []);
-
-  const showDraftToast = useCallback((message: string) => {
-    setDraftToast(message);
-    if (draftToastTimerRef.current !== null) {
-      window.clearTimeout(draftToastTimerRef.current);
-    }
-    draftToastTimerRef.current = window.setTimeout(() => {
-      setDraftToast(null);
-      draftToastTimerRef.current = null;
-    }, 2500);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      revokeActiveDraftUrl();
-      if (draftToastTimerRef.current !== null) {
-        window.clearTimeout(draftToastTimerRef.current);
-        draftToastTimerRef.current = null;
-      }
-    };
-  }, [revokeActiveDraftUrl]);
-
-  useEffect(() => {
-    if (!draftOwnerKey) return;
-    let cancelled = false;
-    void listPinDrafts(draftOwnerKey)
-      .then((items) => {
-        if (!cancelled) {
-          setDrafts(items);
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load pin drafts:", err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [draftOwnerKey]);
-
   const handleSelectScope = (scope: MapScope) => {
     if (scope.type === "mine" && supabaseReady && !userId) {
       setIsProfileModalOpen(true);
@@ -848,10 +752,7 @@ export function FieldworkApp({
     consumedDraftId?: string | null,
   ) => {
     if (consumedDraftId) {
-      setDrafts((prev) => prev.filter((d) => d.id !== consumedDraftId));
-      void deletePinDraft(consumedDraftId).catch((err) =>
-        console.error("Failed to delete consumed draft:", err),
-      );
+      consumeDraft(consumedDraftId);
     }
 
     if (supabaseReady && !newPin.id.startsWith("local-pin-")) {
@@ -886,12 +787,7 @@ export function FieldworkApp({
     targetPin: PinWithProfile,
     nextCaption: string | null,
   ) => {
-    if (
-      supabaseReady &&
-      !targetPin.id.startsWith("demo-") &&
-      !targetPin.id.startsWith("local-") &&
-      !targetPin.id.startsWith("loadtest-")
-    ) {
+    if (isRemotePinId(targetPin.id, supabaseReady)) {
       const supabase = createClient();
       const { error } = await supabase.rpc("update_pin_caption", {
         p_pin_id: targetPin.id,
@@ -931,12 +827,7 @@ export function FieldworkApp({
   };
 
   const handleDeletePin = async (targetPin: PinWithProfile) => {
-    if (
-      supabaseReady &&
-      !targetPin.id.startsWith("demo-") &&
-      !targetPin.id.startsWith("local-") &&
-      !targetPin.id.startsWith("loadtest-")
-    ) {
+    if (isRemotePinId(targetPin.id, supabaseReady)) {
       const supabase = createClient();
       const { error } = await supabase
         .from("pins")
@@ -964,6 +855,7 @@ export function FieldworkApp({
       return { ...prev, isCluster: remaining.length > 1, pins: remaining };
     });
   };
+
 
   const handleGroupCreated = (group: GroupWithRole) => {
     if (supabaseReady && !group.id.startsWith("demo-")) {
@@ -1025,17 +917,11 @@ export function FieldworkApp({
     setActiveScope({ type: "public" });
     setIsPostModalOpen(false);
     setIsDraftListOpen(false);
-    revokeActiveDraftUrl();
-    setActiveDraft(null);
-    setDrafts([]);
-    setDraftToast(null);
-    if (draftToastTimerRef.current !== null) {
-      window.clearTimeout(draftToastTimerRef.current);
-      draftToastTimerRef.current = null;
-    }
+    resetDraftSessionState();
     setIsGroupSettingsOpen(false);
     setIsProfileModalOpen(false);
-  }, [revokeActiveDraftUrl]);
+  }, [resetDraftSessionState]);
+
 
   const handleSignOut = async () => {
     if (supabaseReady) {
@@ -1103,39 +989,22 @@ export function FieldworkApp({
       setIsProfileModalOpen(true);
       return;
     }
-    revokeActiveDraftUrl();
-    setActiveDraft(null);
+    clearActiveDraft();
     setIsDraftListOpen(false);
     setIsPostModalOpen(true);
   };
 
   const handleClosePostModal = () => {
     setIsPostModalOpen(false);
-    revokeActiveDraftUrl();
-    setActiveDraft(null);
+    clearActiveDraft();
   };
 
   const handleResumeDraft = (draft: PinDraft) => {
-    revokeActiveDraftUrl();
-    const previewUrl = URL.createObjectURL(draft.origBlob);
-    activeDraftUrlRef.current = previewUrl;
-    setActiveDraft({ draft, previewUrl });
+    startResumingDraft(draft);
     setIsDraftListOpen(false);
     setIsPostModalOpen(true);
   };
 
-  const handleDraftSaved = (savedDraft: PinDraft) => {
-    setDrafts((prev) => [
-      savedDraft,
-      ...prev.filter((d) => d.id !== savedDraft.id),
-    ]);
-    showDraftToast("下書きに保存しました");
-  };
-
-  const handleDeleteDraft = async (draftId: string) => {
-    await deletePinDraft(draftId);
-    setDrafts((prev) => prev.filter((d) => d.id !== draftId));
-  };
 
   if (isProdConfigError) {
     return (
@@ -1366,18 +1235,7 @@ export function FieldworkApp({
             onClick={() => {
               setIsFollowingUser(true);
               setRecenterRequestId((prev) => prev + 1);
-              if (typeof navigator !== "undefined" && navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(
-                  (pos) => {
-                    setUserLocation({
-                      lat: pos.coords.latitude,
-                      lng: pos.coords.longitude,
-                    });
-                  },
-                  () => {},
-                  { enableHighAccuracy: true, timeout: 8000 },
-                );
-              }
+              refreshCurrentLocation();
             }}
             className="pointer-events-auto flex items-center justify-center w-11 h-11 rounded-full shadow-[0_4px_12px_rgba(0,0,0,0.12)] border border-black/[0.06] backdrop-blur-sm active:scale-95 transition bg-white/95 text-brand-orange hover:bg-white"
             title="現在地へ移動・追従"
@@ -1386,6 +1244,7 @@ export function FieldworkApp({
             <LocateFixed className="w-5 h-5" />
           </button>
         )}
+
 
         <button
           type="button"
@@ -1448,9 +1307,9 @@ export function FieldworkApp({
         currentUserId={userId}
         currentUserProfile={profile}
         isSupabaseReady={supabaseReady}
-        groupNameById={groupNameById}
         demoCommentsByPinId={demoCommentsByPinId}
         onDemoCommentsChange={(pinId, nextComments) => {
+
           setDemoCommentsByPinId((prev) => ({
             ...prev,
             [pinId]: nextComments,
