@@ -109,7 +109,8 @@ body {
   .onboarding-bang-1,
   .onboarding-bang-2,
   .onboarding-bang-big,
-  .animate-settings-panel-pop {
+  .animate-settings-panel-pop,
+  .animate-memo-stack-return {
     animation: none;
   }
 }
@@ -231,6 +232,25 @@ body {
 .animate-settings-panel-pop {
   transform-origin: top right;
   animation: settings-panel-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes memo-stack-return {
+  0% {
+    opacity: 0.72;
+    transform: perspective(1000px) translate3d(26px, -24px, 0) rotate3d(1, 1, 0, 24deg) scale(0.94);
+  }
+  70% {
+    opacity: 1;
+    transform: perspective(1000px) translate3d(-2px, 2px, 0) rotate3d(1, 1, 0, -2deg) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) translate3d(0, 0, 0) rotate3d(1, 1, 0, 0deg) scale(1);
+  }
+}
+
+.animate-memo-stack-return {
+  animation: memo-stack-return 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .memo-ruled-textarea {
