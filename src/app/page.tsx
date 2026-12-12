@@ -10,10 +10,12 @@ import {
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ group?: string }>;
+  searchParams: Promise<{ group?: string; auth_error?: string }>;
 }) {
   const params = await searchParams;
   const initialGroupId = typeof params.group === "string" ? params.group : null;
+  const initialAuthError =
+    typeof params.auth_error === "string" ? params.auth_error : null;
   const initialTopicState = getCurrentTopicState();
 
   // 一度見たユーザーはサーバー側で判定し、オンボーディングを描画しない（チラつき防止）
@@ -26,6 +28,7 @@ export default async function HomePage({
   return (
     <HomeClient
       initialGroupId={initialGroupId}
+      initialAuthError={initialAuthError}
       initialTopicState={initialTopicState}
       initialShowBeforeStart={!hasAgreedNotice && !isLoggedIn}
       initialShowOnboarding={!hasSeenOnboarding}

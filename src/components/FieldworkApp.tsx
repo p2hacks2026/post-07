@@ -7,7 +7,14 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { LocateFixed, User, UserRound } from "lucide-react";
+import {
+  AlertCircle,
+  LocateFixed,
+  RefreshCw,
+  User,
+  UserRound,
+  X,
+} from "lucide-react";
 import { FieldworkMap } from "@/components/FieldworkMap";
 import { GroupSettingsPopover } from "@/components/GroupSettingsPopover";
 import { GroupSwitcher } from "@/components/GroupSwitcher";
@@ -88,12 +95,14 @@ async function fetchPublicPinsFromCache(): Promise<PinWithProfile[] | null> {
 
 interface FieldworkAppProps {
   initialGroupId?: string | null;
+  initialAuthError?: string | null;
   initialTopicState?: ActiveTopicState;
   enableGeolocation?: boolean;
 }
 
 export function FieldworkApp({
   initialGroupId = null,
+  initialAuthError = null,
   initialTopicState,
   enableGeolocation = true,
 }: FieldworkAppProps) {
@@ -148,6 +157,13 @@ export function FieldworkApp({
 
   const [activeClusterNode, setActiveClusterNode] =
     useState<ClusterNodeItem | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [authErrorBanner, setAuthErrorBanner] = useState<string | null>(() => {
+    if (!initialAuthError) return null;
+    return initialAuthError === "rate_limit"
+      ? "現在ログインが混み合っています。しばらく時間をおいて再度お試しください（ログインせずに公開マップを閲覧できます）。"
+      : "ログイン処理に失敗しました。時間をおいて再度お試しください。";
+  });
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isGroupSettingsOpen, setIsGroupSettingsOpen] = useState(false);
@@ -171,6 +187,19 @@ export function FieldworkApp({
       ? (myGroups.find((g) => g.id === activeScope.groupId) ?? null)
       : null;
   const isGroupSettingsVisible = Boolean(activeGroup) && isGroupSettingsOpen;
+
+  useEffect(() => {
+    if (!initialAuthError || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("auth_error")) return;
+    params.delete("auth_error");
+    const nextQuery = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ""}`,
+    );
+  }, [initialAuthError]);
 
   useEffect(() => {
     const refreshDailyTopic = () => {
@@ -237,93 +266,102 @@ export function FieldworkApp({
         : null;
 
       let loaded: PinWithProfile[] | null = null;
+      let errorMessage: string | null = null;
 
-      if (!includeGroupLinks) {
-        const cachedPins = await fetchPublicPinsFromCache();
-        if (requestId !== loadPinsRequestIdRef.current) return;
-        if (cachedPins) {
-          loaded = cachedPins;
-        }
-      }
-
-      if (!loaded) {
-        const supabase = createClient();
-        const selectClause = includeGroupLinks
-          ? "*, profiles(id, name, icon_url), pin_groups(group_id)"
-          : "*, profiles(id, name, icon_url)";
-        let query = supabase.from("pins").select(selectClause);
-        if (filterSchedule) {
-          query = query
-            .gte("created_at", filterSchedule.startAt)
-            .lt("created_at", filterSchedule.endAt);
-        }
-        const { data, error } = await query
-          .order("created_at", { ascending: false })
-          .limit(500);
-
-        if (error) {
-          console.error("Failed to load pins:", error);
-          return;
+      try {
+        if (!includeGroupLinks) {
+          const cachedPins = await fetchPublicPinsFromCache();
+          if (requestId !== loadPinsRequestIdRef.current) return;
+          if (cachedPins) {
+            loaded = cachedPins;
+          }
         }
 
-        if (data) {
-          type RawPinRow = PinRow & {
-            profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
-            pin_groups?: { group_id: string }[] | null;
-          };
-          const rows = data as unknown as RawPinRow[];
-          const [signedUrlMap, avatarUrlMap] = await Promise.all([
-            resolvePinImageUrls(
-              supabase,
-              rows.map((row) => row.thumbnail_url || row.image_url),
-            ),
-            resolveAvatarUrls(
-              supabase,
-              rows.map((row) => row.profiles?.icon_url),
-            ),
-          ]);
+        if (!loaded) {
+          const supabase = createClient();
+          const selectClause = includeGroupLinks
+            ? "*, profiles(id, name, icon_url), pin_groups(group_id)"
+            : "*, profiles(id, name, icon_url)";
+          let query = supabase.from("pins").select(selectClause);
+          if (filterSchedule) {
+            query = query
+              .gte("created_at", filterSchedule.startAt)
+              .lt("created_at", filterSchedule.endAt);
+          }
+          const { data, error } = await query
+            .order("created_at", { ascending: false })
+            .limit(500);
 
           if (requestId !== loadPinsRequestIdRef.current) return;
 
-          loaded = rows.map((row) => {
-            const imagePath = extractPinImagePath(row.image_url);
-            const thumbnailPath = extractPinImagePath(row.thumbnail_url);
-            const resolvedThumb = row.thumbnail_url
-              ? getResolvedImageUrl(row.thumbnail_url, signedUrlMap) || null
-              : null;
-            const resolvedImage =
-              getResolvedImageUrl(row.image_url, signedUrlMap) ||
-              resolvedThumb ||
-              "";
-            return {
-              id: row.id,
-              user_id: row.user_id,
-              group_id: row.group_id,
-              is_public: row.is_public,
-              image_path: imagePath,
-              thumbnail_path: thumbnailPath,
-              image_url: resolvedImage,
-              thumbnail_url: resolvedThumb,
-              latitude: row.latitude,
-              longitude: row.longitude,
-              caption: row.caption,
-              tags: row.tags,
-              created_at: row.created_at,
-              profiles: row.profiles
-                ? {
-                    ...row.profiles,
-                    icon_url: getResolvedAvatarUrl(
-                      row.profiles.icon_url,
-                      avatarUrlMap,
-                    ),
-                  }
-                : null,
-              group_ids: (row.pin_groups ?? []).map((pg) => pg.group_id),
+          if (error) {
+            console.error("Failed to load pins:", error);
+            errorMessage =
+              "データの読み込みが混み合っています。しばらく待ってから再読み込みしてください。";
+          } else if (data) {
+            type RawPinRow = PinRow & {
+              profiles: Pick<ProfileRow, "id" | "name" | "icon_url"> | null;
+              pin_groups?: { group_id: string }[] | null;
             };
-          });
+            const rows = data as unknown as RawPinRow[];
+            const [signedUrlMap, avatarUrlMap] = await Promise.all([
+              resolvePinImageUrls(
+                supabase,
+                rows.map((row) => row.thumbnail_url || row.image_url),
+              ),
+              resolveAvatarUrls(
+                supabase,
+                rows.map((row) => row.profiles?.icon_url),
+              ),
+            ]);
+
+            if (requestId !== loadPinsRequestIdRef.current) return;
+
+            loaded = rows.map((row) => {
+              const imagePath = extractPinImagePath(row.image_url);
+              const thumbnailPath = extractPinImagePath(row.thumbnail_url);
+              const resolvedThumb = row.thumbnail_url
+                ? getResolvedImageUrl(row.thumbnail_url, signedUrlMap) || null
+                : null;
+              const resolvedImage =
+                getResolvedImageUrl(row.image_url, signedUrlMap) ||
+                resolvedThumb ||
+                "";
+              return {
+                id: row.id,
+                user_id: row.user_id,
+                group_id: row.group_id,
+                is_public: row.is_public,
+                image_path: imagePath,
+                thumbnail_path: thumbnailPath,
+                image_url: resolvedImage,
+                thumbnail_url: resolvedThumb,
+                latitude: row.latitude,
+                longitude: row.longitude,
+                caption: row.caption,
+                tags: row.tags,
+                created_at: row.created_at,
+                profiles: row.profiles
+                  ? {
+                      ...row.profiles,
+                      icon_url: getResolvedAvatarUrl(
+                        row.profiles.icon_url,
+                        avatarUrlMap,
+                      ),
+                    }
+                  : null,
+                group_ids: (row.pin_groups ?? []).map((pg) => pg.group_id),
+              };
+            });
+          }
         }
+      } catch (err) {
+        console.error("Unexpected error while loading pins:", err);
+        if (requestId !== loadPinsRequestIdRef.current) return;
+        errorMessage = "通信エラーが発生しました。再読み込みをお試しください。";
       }
 
+      setLoadError(errorMessage);
       if (loaded) {
         lastPinsLoadedAtRef.current = Date.now();
         setDbPins(loaded);
@@ -353,9 +391,13 @@ export function FieldworkApp({
 
       if (error) {
         console.error("Failed to load groups:", error);
+        setLoadError(
+          "グループ情報の読み込みが混み合っています。しばらく待ってから再読み込みしてください。",
+        );
         return;
       }
       if (!data) return;
+      setLoadError(null);
 
       type MemberWithGroupRow = {
         role: "owner" | "member";
@@ -1043,6 +1085,46 @@ export function FieldworkApp({
           )}
         </div>
       </header>
+
+      {(authErrorBanner || loadError) && (
+        <div className="fixed top-[92px] sm:top-[100px] inset-x-4 z-30 flex flex-col items-center gap-2 pointer-events-none">
+          {authErrorBanner && (
+            <div
+              role="alert"
+              className="pointer-events-auto w-full max-w-md flex items-start gap-2.5 rounded-2xl bg-white/95 backdrop-blur-md border border-red-200 px-4 py-3 shadow-lg text-xs text-red-700"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+              <p className="flex-1 leading-relaxed">{authErrorBanner}</p>
+              <button
+                type="button"
+                onClick={() => setAuthErrorBanner(null)}
+                className="p-0.5 rounded-full text-red-400 hover:bg-red-50 hover:text-red-600 transition"
+                aria-label="エラー通知を閉じる"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {loadError && (
+            <div
+              role="alert"
+              className="pointer-events-auto w-full max-w-md flex items-center gap-2.5 rounded-2xl bg-white/95 backdrop-blur-md border border-brand-orange/40 px-4 py-2.5 shadow-lg text-xs text-zinc-800"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 text-brand-orange" />
+              <p className="flex-1 leading-relaxed">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => void loadPins()}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-brand-orange text-white font-bold hover:bg-brand-orange-hover active:scale-95 transition shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>再読み込み</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <GroupSwitcher
         groups={myGroups}

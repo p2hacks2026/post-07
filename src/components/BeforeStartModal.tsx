@@ -84,7 +84,13 @@ export function BeforeStartModal({
       options: { redirectTo: callbackUrl },
     });
     if (error) {
-      setErrorMsg(error.message);
+      const isRateLimit =
+        error.status === 429 || /rate limit/i.test(error.message);
+      setErrorMsg(
+        isRateLimit
+          ? "現在ログインが混み合っています。少し待ってから再度お試しいただくか、「ログインせずに見る」をご利用ください。"
+          : error.message,
+      );
       setIsRedirecting(false);
     }
   };
@@ -179,9 +185,18 @@ export function BeforeStartModal({
           <div className="flex flex-col items-center gap-3 py-6">
             <button
               type="button"
+              onClick={handleGuest}
+              disabled={!checked || isRedirecting}
+              className={`${ACTION_BUTTON_BASE_CLASS} bg-brand-orange px-4 py-3 text-white shadow-md hover:bg-brand-orange-hover`}
+            >
+              ログインせずに見る
+            </button>
+
+            <button
+              type="button"
               onClick={handleGoogleLogin}
               disabled={!checked || isRedirecting}
-              className={`${ACTION_BUTTON_BASE_CLASS} gap-2.5 bg-brand-orange px-[14px] py-[9px] text-white shadow-md hover:bg-brand-orange-hover`}
+              className={`${ACTION_BUTTON_BASE_CLASS} gap-2.5 border border-brand-orange bg-white px-[14px] py-[9px] text-brand-orange hover:bg-zinc-50`}
             >
               {isRedirecting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -191,17 +206,8 @@ export function BeforeStartModal({
               <span>Googleでログイン</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleGuest}
-              disabled={!checked || isRedirecting}
-              className={`${ACTION_BUTTON_BASE_CLASS} border border-brand-orange bg-white px-4 py-3 text-brand-orange hover:bg-zinc-50`}
-            >
-              ログインせずに見る
-            </button>
-
             <p className="text-center text-[10px] text-zinc-500">
-              ゲストは全世界公開の「！」を閲覧のみできます
+              閲覧はログイン不要・投稿やグループ参加時にログインできます
             </p>
           </div>
         </div>
