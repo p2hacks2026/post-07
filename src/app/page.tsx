@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { BeforeStartModal } from "@/components/BeforeStartModal";
 import { FieldworkApp } from "@/components/FieldworkApp";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
-import { getDailyTopic } from "@/lib/daily-topics";
+import { getCurrentTopicState } from "@/lib/daily-topics";
 import {
   NOTICE_AGREED_KEY,
   ONBOARDING_SEEN_KEY,
@@ -16,7 +16,7 @@ export default async function HomePage({
 }) {
   const params = await searchParams;
   const initialGroupId = typeof params.group === "string" ? params.group : null;
-  const initialDailyTopic = getDailyTopic();
+  const initialTopicState = getCurrentTopicState();
 
   // 一度見たユーザーはサーバー側で判定し、オンボーディングを描画しない（チラつき防止）
   const cookieStore = await cookies();
@@ -29,7 +29,7 @@ export default async function HomePage({
     <>
       <FieldworkApp
         initialGroupId={initialGroupId}
-        initialDailyTopic={initialDailyTopic}
+        initialTopicState={initialTopicState}
       />
       {/* ロゴアニメーション(z-1000)の下に重ねておき、フェードアウトで現れるようにする */}
       <BeforeStartModal initialVisible={!hasAgreedNotice && !isLoggedIn} />
