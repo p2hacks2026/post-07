@@ -5,17 +5,49 @@ import type { PinWithProfile } from "@/types/database";
 /** 読み込みに失敗した URL を再試行しない期間（ミリ秒） */
 const FAILED_URL_RETRY_COOLDOWN_MS = 60_000;
 
+export type CachedPinImage = HTMLImageElement | HTMLCanvasElement;
+
+export interface PinTextureManagerOptions {
+  unfoldedSize?: number;
+  maxCachedImageSize?: number;
+}
+
 export class PinTextureManager {
   private textureCache = new Map<string, THREE.Texture>();
-  private imageCache = new Map<string, HTMLImageElement>();
+  private imageCache = new Map<string, CachedPinImage>();
   private loadingUrls = new Set<string>();
   /** 失敗した URL → 失敗時刻。429 等で無限に再リクエストしないために保持する */
   private failedUrls = new Map<string, number>();
   private imageVersion = 0;
   private onTextureUpdate: () => void;
+  private unfoldedSize: number;
+  private maxCachedImageSize: number | null;
 
-  constructor(onTextureUpdate: () => void) {
+  constructor(
+    onTextureUpdate: () => void,
+    options?: PinTextureManagerOptions
+  ) {
     this.onTextureUpdate = onTextureUpdate;
+    this.unfoldedSize = options?.unfoldedSize ?? 512;
+    this.maxCachedImageSize = options?.maxCachedImageSize ?? null;
+  }
+
+  private toCachedImage(img: HTMLImageElement): CachedPinImage {
+    const maxDim = this.maxCachedImageSize;
+    if (!maxDim || maxDim <= 0) return img;
+    const largest = Math.max(img.width, img.height);
+    if (!largest || largest <= maxDim) return img;
+
+    const scale = maxDim / largest;
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return img;
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas;
   }
 
   public getImageVersion(): number {
@@ -34,7 +66,7 @@ export class PinTextureManager {
     return false;
   }
 
-  public getOrLoadImage(url: string): HTMLImageElement | null {
+  public getOrLoadImage(url: string): CachedPinImage | null {
     if (!url) return null;
     const cached = this.imageCache.get(url);
     if (cached) return cached;
@@ -45,7 +77,7 @@ export class PinTextureManager {
       img.crossOrigin = "anonymous";
       img.onload = () => {
         this.loadingUrls.delete(url);
-        this.imageCache.set(url, img);
+        this.imageCache.set(url, this.toCachedImage(img));
         this.imageVersion += 1;
         this.onTextureUpdate();
       };
@@ -119,8 +151,8 @@ export class PinTextureManager {
     if (cached) return cached;
 
     const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 512;
+    canvas.width = this.unfoldedSize;
+    canvas.height = this.unfoldedSize;
     const ctx = canvas.getContext("2d");
     if (ctx) {
       ctx.fillStyle = "#27272a";
@@ -132,18 +164,27 @@ export class PinTextureManager {
     this.textureCache.set(cacheKey, texture);
 
     if (url) {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        this.imageCache.set(url, img);
+      const cachedImg = this.imageCache.get(url);
+      if (cachedImg) {
         if (ctx) {
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          ctx.drawImage(cachedImg, 0, 0, canvas.width, canvas.height);
           texture.needsUpdate = true;
-          this.onTextureUpdate();
         }
-      };
-      img.onerror = () => this.markFailed(url);
-      img.src = url;
+      } else if (!this.isInFailureCooldown(url)) {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          const normalized = this.toCachedImage(img);
+          this.imageCache.set(url, normalized);
+          if (ctx) {
+            ctx.drawImage(normalized, 0, 0, canvas.width, canvas.height);
+            texture.needsUpdate = true;
+            this.onTextureUpdate();
+          }
+        };
+        img.onerror = () => this.markFailed(url);
+        img.src = url;
+      }
     }
     return texture;
   }

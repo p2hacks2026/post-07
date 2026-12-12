@@ -2,7 +2,7 @@ import * as maplibregl from "maplibre-gl";
 import * as THREE from "three";
 import { BRAND_COLORS } from "@/lib/theme-colors";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
-import type { PinTextureManager } from "./pin-textures";
+import type { CachedPinImage, PinTextureManager } from "./pin-textures";
 
 export interface PinSlideshowControl {
   pins: PinWithProfile[];
@@ -65,10 +65,97 @@ function createPanelGeometry(
   return geom;
 }
 
+const PIN_SPHERE_RADIUS = 0.5;
+const PIN_BOX_WIDTH = 1.0;
+const PIN_BOX_HEIGHT = 3.6;
+const PIN_BOX_DEPTH = 1.0;
+const PIN_PERIMETER = 2 * (PIN_BOX_WIDTH + PIN_BOX_DEPTH);
+const PIN_U0 = 0;
+const PIN_U1 = PIN_BOX_DEPTH / PIN_PERIMETER;
+const PIN_U2 = (PIN_BOX_DEPTH + PIN_BOX_WIDTH) / PIN_PERIMETER;
+const PIN_U3 = (2 * PIN_BOX_DEPTH + PIN_BOX_WIDTH) / PIN_PERIMETER;
+
+interface SharedPinResources {
+  sphereGeo: THREE.SphereGeometry;
+  groundRingGeo: THREE.RingGeometry;
+  leftPanelGeo: THREE.PlaneGeometry;
+  frontPanelGeo: THREE.PlaneGeometry;
+  rightPanelGeo: THREE.PlaneGeometry;
+  backPanelGeo: THREE.PlaneGeometry;
+  topCapGeo: THREE.PlaneGeometry;
+  bottomCapGeo: THREE.PlaneGeometry;
+  clusterTopCapGeo: THREE.PlaneGeometry;
+  singleGroundRingMat: THREE.MeshBasicMaterial;
+  clusterGroundRingMat: THREE.MeshBasicMaterial;
+}
+
+let cachedSharedPinResources: SharedPinResources | null = null;
+
+function markShared<T extends THREE.BufferGeometry | THREE.Material>(
+  resource: T
+): T {
+  resource.userData = { ...resource.userData, shared: true };
+  return resource;
+}
+
+function getSharedPinResources(): SharedPinResources {
+  if (cachedSharedPinResources) return cachedSharedPinResources;
+
+  const sphereGeo = new THREE.SphereGeometry(PIN_SPHERE_RADIUS, 16, 12);
+  sphereGeo.rotateY(-Math.PI / 2);
+
+  const groundRingGeo = new THREE.RingGeometry(0.18, 0.34, 16);
+  groundRingGeo.rotateX(-Math.PI / 2);
+
+  const singleGroundRingMat = new THREE.MeshBasicMaterial({
+    color: BRAND_COLORS.orange,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.72,
+  });
+
+  const clusterGroundRingMat = new THREE.MeshBasicMaterial({
+    color: BRAND_COLORS.green,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.72,
+  });
+
+  cachedSharedPinResources = {
+    sphereGeo: markShared(sphereGeo),
+    groundRingGeo: markShared(groundRingGeo),
+    leftPanelGeo: markShared(
+      createPanelGeometry(PIN_BOX_DEPTH, PIN_BOX_HEIGHT, PIN_U0, PIN_U1)
+    ),
+    frontPanelGeo: markShared(
+      createPanelGeometry(PIN_BOX_WIDTH, PIN_BOX_HEIGHT, PIN_U1, PIN_U2)
+    ),
+    rightPanelGeo: markShared(
+      createPanelGeometry(PIN_BOX_DEPTH, PIN_BOX_HEIGHT, PIN_U2, PIN_U3)
+    ),
+    backPanelGeo: markShared(
+      createPanelGeometry(PIN_BOX_WIDTH, PIN_BOX_HEIGHT, PIN_U3, 1)
+    ),
+    topCapGeo: markShared(
+      createPanelGeometry(PIN_BOX_WIDTH, PIN_BOX_DEPTH, PIN_U1, PIN_U2, 1)
+    ),
+    bottomCapGeo: markShared(
+      createPanelGeometry(PIN_BOX_WIDTH, PIN_BOX_DEPTH, PIN_U1, PIN_U2, 0)
+    ),
+    clusterTopCapGeo: markShared(
+      new THREE.PlaneGeometry(PIN_BOX_WIDTH, PIN_BOX_DEPTH)
+    ),
+    singleGroundRingMat: markShared(singleGroundRingMat),
+    clusterGroundRingMat: markShared(clusterGroundRingMat),
+  };
+
+  return cachedSharedPinResources;
+}
+
 function drawPinPhotoSimultaneous(
   ctx: CanvasRenderingContext2D,
-  currentImg: HTMLImageElement | null,
-  nextImg: HTMLImageElement | null,
+  currentImg: CachedPinImage | null,
+  nextImg: CachedPinImage | null,
   slideT: number,
   size: number
 ): void {
@@ -177,20 +264,22 @@ function drawCounterBadge(
   total: number,
   width: number,
   height: number,
-  fontSize = 54
+  fontSize = 38,
+  lineWidth = 6
 ): void {
   ctx.fillStyle = BRAND_COLORS.green;
   ctx.fillRect(0, 0, width, height);
 
   ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 10;
-  ctx.strokeRect(5, 5, width - 10, height - 10);
+  ctx.lineWidth = lineWidth;
+  const inset = lineWidth / 2;
+  ctx.strokeRect(inset, inset, width - lineWidth, height - lineWidth);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = `900 ${fontSize}px sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(`${currentOneBased} / ${total}`, width / 2, height / 2 + 2);
+  ctx.fillText(`${currentOneBased} / ${total}`, width / 2, height / 2 + 1);
 }
 
 export function updatePinSlideshow(
@@ -201,7 +290,7 @@ export function updatePinSlideshow(
   textures: PinTextureManager
 ): void {
   const imageVersion = textures.getImageVersion();
-  const quantizedT = slideT <= 0.001 ? 0 : Math.round(slideT * 200);
+  const quantizedT = slideT <= 0.001 ? 0 : Math.round(slideT * 30);
   const renderKey = `${currentIdx}-${nextIdx}-${quantizedT}`;
 
   if (
@@ -216,6 +305,15 @@ export function updatePinSlideshow(
 
   const currentPin = slideshow.pins[currentIdx];
   const nextPin = slideshow.pins[nextIdx];
+  const upcomingIdx = (nextIdx + 1) % slideshow.pins.length;
+  const upcomingPin = slideshow.pins[upcomingIdx];
+  if (upcomingPin) {
+    textures.getOrLoadImage(upcomingPin.thumbnail_url || upcomingPin.image_url);
+    if (upcomingPin.profiles?.icon_url) {
+      textures.getOrLoadImage(upcomingPin.profiles.icon_url);
+    }
+  }
+
   const pSize = slideshow.photoCanvas.width;
 
   const currentUrl = currentPin.thumbnail_url || currentPin.image_url;
@@ -273,7 +371,8 @@ export function updatePinSlideshow(
       slideshow.pins.length,
       slideshow.badgeTopCanvas.width,
       slideshow.badgeTopCanvas.height,
-      74
+      38,
+      6
     );
     slideshow.badgeTopTexture.needsUpdate = true;
   }
@@ -287,13 +386,11 @@ export function disposePinSlideshow(slideshow: PinSlideshowControl): void {
 
 function createAvatarSphere(
   avatarGroup: THREE.Group,
-  sphereRadius: number,
+  sphereGeo: THREE.SphereGeometry,
   avatarTexture: THREE.Texture,
   node: ClusterNodeItem,
   interactiveMeshes: THREE.Object3D[]
 ): void {
-  const sphereGeo = new THREE.SphereGeometry(sphereRadius, 40, 40);
-  sphereGeo.rotateY(-Math.PI / 2);
   const sphereMesh = new THREE.Mesh(
     sphereGeo,
     new THREE.MeshBasicMaterial({
@@ -314,6 +411,7 @@ export function buildPinNodeObject(
   textures: PinTextureManager,
   interactiveMeshes: THREE.Object3D[]
 ): PinAnimationState {
+  const shared = getSharedPinResources();
   const sortedPins = [...node.pins].sort(
     (a, b) =>
       new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -331,16 +429,11 @@ export function buildPinNodeObject(
     (baseMercator.y - originMercator.y) / originScale
   );
 
-  const groundRingGeo = new THREE.RingGeometry(0.18, 0.34, 24);
-  groundRingGeo.rotateX(-Math.PI / 2);
   const groundRing = new THREE.Mesh(
-    groundRingGeo,
-    new THREE.MeshBasicMaterial({
-      color: sortedPins.length > 1 ? BRAND_COLORS.green : BRAND_COLORS.orange,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.72,
-    })
+    shared.groundRingGeo,
+    sortedPins.length > 1
+      ? shared.clusterGroundRingMat
+      : shared.singleGroundRingMat
   );
   groundRing.position.y = 0.02;
   rootGroup.add(groundRing);
@@ -358,19 +451,12 @@ export function buildPinNodeObject(
   avatarGroup.position.set(0, 0.7, 0);
   exclamationGroup.add(avatarGroup);
 
-  const sphereRadius = 0.5;
-  const boxWidth = 1.0;
-  const boxHeight = 3.6;
-  const boxDepth = 1.0;
+  const boxWidth = PIN_BOX_WIDTH;
+  const boxHeight = PIN_BOX_HEIGHT;
+  const boxDepth = PIN_BOX_DEPTH;
 
   boxBodyGroup.position.set(0, 3.3, 0);
   exclamationGroup.add(boxBodyGroup);
-
-  const perimeter = 2 * (boxWidth + boxDepth);
-  const u0 = 0;
-  const u1 = boxDepth / perimeter;
-  const u2 = (boxDepth + boxWidth) / perimeter;
-  const u3 = (2 * boxDepth + boxWidth) / perimeter;
 
   if (sortedPins.length === 1) {
     const pin = sortedPins[0];
@@ -380,7 +466,7 @@ export function buildPinNodeObject(
     );
     createAvatarSphere(
       avatarGroup,
-      sphereRadius,
+      shared.sphereGeo,
       avatarTex,
       node,
       interactiveMeshes
@@ -394,24 +480,17 @@ export function buildPinNodeObject(
       side: THREE.DoubleSide,
     });
 
-    const leftGeometry = createPanelGeometry(boxDepth, boxHeight, u0, u1);
-    const frontGeometry = createPanelGeometry(boxWidth, boxHeight, u1, u2);
-    const rightGeometry = createPanelGeometry(boxDepth, boxHeight, u2, u3);
-    const backGeometry = createPanelGeometry(boxWidth, boxHeight, u3, 1);
-    const topCapGeometry = createPanelGeometry(boxWidth, boxDepth, u1, u2, 1);
-    const bottomCapGeometry = createPanelGeometry(boxWidth, boxDepth, u1, u2, 0);
-
     const foldGroup = new THREE.Group();
     boxBodyGroup.add(foldGroup);
 
-    const frontPanel = new THREE.Mesh(frontGeometry, material);
+    const frontPanel = new THREE.Mesh(shared.frontPanelGeo, material);
     frontPanel.position.z = boxDepth / 2;
     frontPanel.userData = { clusterNode: node };
     foldGroup.add(frontPanel);
 
     const leftHinge = new THREE.Group();
     leftHinge.position.x = -boxWidth / 2;
-    const leftPanel = new THREE.Mesh(leftGeometry, material);
+    const leftPanel = new THREE.Mesh(shared.leftPanelGeo, material);
     leftPanel.position.x = -boxDepth / 2;
     leftPanel.userData = { clusterNode: node };
     leftHinge.add(leftPanel);
@@ -419,7 +498,7 @@ export function buildPinNodeObject(
 
     const rightHinge = new THREE.Group();
     rightHinge.position.x = boxWidth / 2;
-    const rightPanel = new THREE.Mesh(rightGeometry, material);
+    const rightPanel = new THREE.Mesh(shared.rightPanelGeo, material);
     rightPanel.position.x = boxDepth / 2;
     rightPanel.userData = { clusterNode: node };
     rightHinge.add(rightPanel);
@@ -427,20 +506,20 @@ export function buildPinNodeObject(
 
     const backHinge = new THREE.Group();
     backHinge.position.x = boxDepth;
-    const backPanel = new THREE.Mesh(backGeometry, material);
+    const backPanel = new THREE.Mesh(shared.backPanelGeo, material);
     backPanel.position.x = boxWidth / 2;
     backPanel.userData = { clusterNode: node };
     backHinge.add(backPanel);
     rightHinge.add(backHinge);
 
-    const topCap = new THREE.Mesh(topCapGeometry, material);
+    const topCap = new THREE.Mesh(shared.topCapGeo, material);
     topCap.position.y = boxHeight / 2;
     topCap.rotation.x = -Math.PI / 2;
     topCap.visible = false;
     topCap.userData = { clusterNode: node };
     foldGroup.add(topCap);
 
-    const bottomCap = new THREE.Mesh(bottomCapGeometry, material);
+    const bottomCap = new THREE.Mesh(shared.bottomCapGeo, material);
     bottomCap.position.y = -boxHeight / 2;
     bottomCap.rotation.x = Math.PI / 2;
     bottomCap.visible = false;
@@ -479,13 +558,15 @@ export function buildPinNodeObject(
     };
   }
 
-  // 複数投稿時：1人用と同じ縦長「！」形状に統一し、写真・アイコン・上部件数バッジを1秒ごとにスライド切替
+  // 複数投稿時：1人用と同じ縦長「！」形状に統一し、写真・アイコン・上部件数バッジをスライド切替
   const photoCanvas = document.createElement("canvas");
-  photoCanvas.width = 512;
-  photoCanvas.height = 512;
+  photoCanvas.width = 256;
+  photoCanvas.height = 256;
   const photoCtx = photoCanvas.getContext("2d")!;
   const photoTexture = new THREE.CanvasTexture(photoCanvas);
   photoTexture.colorSpace = THREE.SRGBColorSpace;
+  photoTexture.generateMipmaps = false;
+  photoTexture.minFilter = THREE.LinearFilter;
 
   const avatarCanvas = document.createElement("canvas");
   avatarCanvas.width = 256;
@@ -493,6 +574,8 @@ export function buildPinNodeObject(
   const avatarCtx = avatarCanvas.getContext("2d")!;
   const avatarTexture = new THREE.CanvasTexture(avatarCanvas);
   avatarTexture.colorSpace = THREE.SRGBColorSpace;
+  avatarTexture.generateMipmaps = false;
+  avatarTexture.minFilter = THREE.LinearFilter;
 
   const avatarTileCanvas = document.createElement("canvas");
   avatarTileCanvas.width = 128;
@@ -500,8 +583,8 @@ export function buildPinNodeObject(
   const avatarTileCtx = avatarTileCanvas.getContext("2d")!;
 
   const badgeTopCanvas = document.createElement("canvas");
-  badgeTopCanvas.width = 256;
-  badgeTopCanvas.height = 256;
+  badgeTopCanvas.width = 128;
+  badgeTopCanvas.height = 128;
   const badgeTopCtx = badgeTopCanvas.getContext("2d")!;
   drawCounterBadge(
     badgeTopCtx,
@@ -509,10 +592,13 @@ export function buildPinNodeObject(
     sortedPins.length,
     badgeTopCanvas.width,
     badgeTopCanvas.height,
-    74
+    38,
+    6
   );
   const badgeTopTexture = new THREE.CanvasTexture(badgeTopCanvas);
   badgeTopTexture.colorSpace = THREE.SRGBColorSpace;
+  badgeTopTexture.generateMipmaps = false;
+  badgeTopTexture.minFilter = THREE.LinearFilter;
 
   const slideshow: PinSlideshowControl = {
     pins: sortedPins,
@@ -532,8 +618,8 @@ export function buildPinNodeObject(
     lastImageVersion: -1,
   };
 
-  // 全画像のプリロードを開始
-  for (const p of sortedPins) {
+  // 先頭数件の画像をプリロード（残りはスライド進行に合わせて順次先読み）
+  for (const p of sortedPins.slice(0, 3)) {
     textures.getOrLoadImage(p.thumbnail_url || p.image_url);
     if (p.profiles?.icon_url) {
       textures.getOrLoadImage(p.profiles.icon_url);
@@ -544,7 +630,7 @@ export function buildPinNodeObject(
   // 下の丸アイコン球体（1個）
   createAvatarSphere(
     avatarGroup,
-    sphereRadius,
+    shared.sphereGeo,
     avatarTexture,
     node,
     interactiveMeshes
@@ -556,42 +642,27 @@ export function buildPinNodeObject(
     side: THREE.DoubleSide,
   });
 
-  const frontMesh = new THREE.Mesh(
-    createPanelGeometry(boxWidth, boxHeight, u1, u2),
-    boxMaterial
-  );
+  const frontMesh = new THREE.Mesh(shared.frontPanelGeo, boxMaterial);
   frontMesh.position.z = boxDepth / 2;
 
-  const rightMesh = new THREE.Mesh(
-    createPanelGeometry(boxDepth, boxHeight, u2, u3),
-    boxMaterial
-  );
+  const rightMesh = new THREE.Mesh(shared.rightPanelGeo, boxMaterial);
   rightMesh.position.x = boxWidth / 2;
   rightMesh.rotation.y = Math.PI / 2;
 
-  const backMesh = new THREE.Mesh(
-    createPanelGeometry(boxWidth, boxHeight, u3, 1),
-    boxMaterial
-  );
+  const backMesh = new THREE.Mesh(shared.backPanelGeo, boxMaterial);
   backMesh.position.z = -boxDepth / 2;
   backMesh.rotation.y = Math.PI;
 
-  const leftMesh = new THREE.Mesh(
-    createPanelGeometry(boxDepth, boxHeight, u0, u1),
-    boxMaterial
-  );
+  const leftMesh = new THREE.Mesh(shared.leftPanelGeo, boxMaterial);
   leftMesh.position.x = -boxWidth / 2;
   leftMesh.rotation.y = -Math.PI / 2;
 
-  const bottomCapMesh = new THREE.Mesh(
-    createPanelGeometry(boxWidth, boxDepth, u1, u2, 0),
-    boxMaterial
-  );
+  const bottomCapMesh = new THREE.Mesh(shared.bottomCapGeo, boxMaterial);
   bottomCapMesh.position.y = -boxHeight / 2;
   bottomCapMesh.rotation.x = Math.PI / 2;
 
   const topCapMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(boxWidth, boxDepth),
+    shared.clusterTopCapGeo,
     new THREE.MeshBasicMaterial({
       map: badgeTopTexture,
       side: THREE.DoubleSide,
