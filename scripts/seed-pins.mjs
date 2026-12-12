@@ -17,6 +17,7 @@ const PIN_KEY_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const MAX_PIN_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB (0006_storage_upload_hardening.sql)
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2MB (0006_storage_upload_hardening.sql)
 const MAX_CAPTION_LENGTH = 1000;
+const MAX_TOPIC_LENGTH = 200;
 const MAX_TAG_COUNT = 20;
 const MAX_TAG_LENGTH = 30;
 const MAX_AUTHOR_NAME_LENGTH = 50;
@@ -477,6 +478,22 @@ function validateSeedData(filePath) {
         }
       }
 
+      let topic = null;
+      if (rawPin.topic !== undefined && rawPin.topic !== null) {
+        if (typeof rawPin.topic !== "string") {
+          errors.push(`${label}.topic: 文字列または null を指定してください。`);
+        } else {
+          const trimmedTopic = rawPin.topic.trim();
+          if (trimmedTopic.length > MAX_TOPIC_LENGTH) {
+            errors.push(
+              `${label}.topic: ${MAX_TOPIC_LENGTH}文字以内で入力してください（現在 ${trimmedTopic.length} 文字）。`,
+            );
+          } else {
+            topic = trimmedTopic.length > 0 ? trimmedTopic : null;
+          }
+        }
+      }
+
       const normalizedTags = [];
       const seenTags = new Set();
       if (rawPin.tags !== undefined && rawPin.tags !== null) {
@@ -559,6 +576,7 @@ function validateSeedData(filePath) {
         latitude: lat,
         longitude: lng,
         caption,
+        topic,
         tags: normalizedTags,
         isPublic,
         createdAt,
@@ -900,6 +918,7 @@ async function runPush(options) {
         latitude: pin.latitude,
         longitude: pin.longitude,
         caption: pin.caption,
+        topic: pin.topic,
         tags: pin.tags,
         is_public: pin.isPublic,
         created_at: createdAt,

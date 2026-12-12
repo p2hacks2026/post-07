@@ -30,9 +30,8 @@ import { ProfileModal } from "@/components/ProfileModal";
 import { DEMO_GROUPS, DEMO_PINS } from "@/lib/demo-pins";
 import {
   type ActiveTopicState,
-  getActiveSpecialTopic,
+  doesPinMatchTopic,
   getCurrentTopicState,
-  isPinInSpecialTopicPeriod,
 } from "@/lib/daily-topics";
 import { generateLoadTestGridPins } from "@/lib/load-test-pins";
 import {
@@ -121,10 +120,7 @@ export function FieldworkApp({
   );
   const dailyTopic = topicState.topic;
   const dailyTopicLabel = topicState.label;
-  const activeFilterSchedule = topicState.specialSchedule?.filterPinsToPeriod
-    ? topicState.specialSchedule
-    : null;
-  const activeFilterScheduleId = activeFilterSchedule?.id ?? null;
+  const [isTopicFilterActive, setIsTopicFilterActive] = useState(false);
 
   const [userId, setUserId] = useState<string | null>(() =>
     supabaseReady ? null : "demo-user-a",
@@ -279,10 +275,6 @@ export function FieldworkApp({
       const requestId = ++loadPinsRequestIdRef.current;
       const includeGroupLinks =
         isAuthenticated ?? Boolean(prevUserIdRef.current);
-      const activeSpecial = getActiveSpecialTopic();
-      const filterSchedule = activeSpecial?.filterPinsToPeriod
-        ? activeSpecial
-        : null;
 
       let loaded: PinWithProfile[] | null = null;
       let errorMessage: string | null = null;
@@ -301,13 +293,9 @@ export function FieldworkApp({
           const selectClause = includeGroupLinks
             ? "*, profiles(id, name, icon_url), pin_groups(group_id)"
             : "*, profiles(id, name, icon_url)";
-          let query = supabase.from("pins").select(selectClause);
-          if (filterSchedule) {
-            query = query
-              .gte("created_at", filterSchedule.startAt)
-              .lt("created_at", filterSchedule.endAt);
-          }
-          const { data, error } = await query
+          const { data, error } = await supabase
+            .from("pins")
+            .select(selectClause)
             .order("created_at", { ascending: false })
             .limit(500);
 
@@ -358,6 +346,7 @@ export function FieldworkApp({
                 latitude: row.latitude,
                 longitude: row.longitude,
                 caption: row.caption,
+                topic: row.topic ?? null,
                 tags: row.tags,
                 created_at: row.created_at,
                 profiles: row.profiles
@@ -384,7 +373,7 @@ export function FieldworkApp({
       if (loaded) {
         lastPinsLoadedAtRef.current = Date.now();
         setDbPins(loaded);
-        if (loaded.length === 0 && IS_DEV && !filterSchedule) {
+        if (loaded.length === 0 && IS_DEV) {
           setShowDemoPins(true);
         }
       }
@@ -733,16 +722,6 @@ export function FieldworkApp({
     setLoadTestPins(generated);
   }, [userLocation]);
 
-  const prevFilterScheduleIdRef = useRef<string | null>(activeFilterScheduleId);
-  useEffect(() => {
-    if (prevFilterScheduleIdRef.current === activeFilterScheduleId) return;
-    prevFilterScheduleIdRef.current = activeFilterScheduleId;
-    setActiveClusterNode(null);
-    if (supabaseReady) {
-      void loadPins();
-    }
-  }, [activeFilterScheduleId, loadPins, supabaseReady]);
-
   const activePinsSource = useMemo(() => {
     const basePins = showDemoPins ? [...dbPins, ...demoPins] : dbPins;
     const merged =
@@ -758,11 +737,16 @@ export function FieldworkApp({
         return true;
       });
     }
-    if (!activeFilterSchedule) return uniquePins;
-    return uniquePins.filter((pin) =>
-      isPinInSpecialTopicPeriod(pin.created_at, activeFilterSchedule),
-    );
-  }, [activeFilterSchedule, dbPins, demoPins, loadTestPins, showDemoPins]);
+    if (!isTopicFilterActive) return uniquePins;
+    return uniquePins.filter((pin) => doesPinMatchTopic(pin, dailyTopic));
+  }, [
+    dailyTopic,
+    dbPins,
+    demoPins,
+    isTopicFilterActive,
+    loadTestPins,
+    showDemoPins,
+  ]);
 
   // 表示先（全体 / 自分の記録 / 特定グループ）の単一切替フィルタ
   const scopedPins = useMemo(() => {
@@ -871,6 +855,10 @@ export function FieldworkApp({
     } else {
       setDemoPins((prev) => [newPin, ...prev]);
       setShowDemoPins(true);
+    }
+
+    if (isTopicFilterActive && !doesPinMatchTopic(newPin, dailyTopic)) {
+      setIsTopicFilterActive(false);
     }
 
     const visibleInCurrentScope =
@@ -1134,17 +1122,46 @@ export function FieldworkApp({
         } pointer-events-none px-4 pt-4 sm:pt-5 flex items-start justify-between gap-3`}
       >
         <div className="pointer-events-none max-w-[calc(100%-4.75rem)] flex flex-col items-start gap-2">
-          <div
-            className="pointer-events-auto min-w-[164px] max-w-full bg-white/95 backdrop-blur-sm px-5 py-2.5 rounded-[28px] shadow-[0_4px_14px_rgba(0,0,0,0.10)] border border-black/[0.04]"
-            title={`${dailyTopicLabel}：${dailyTopic}`}
+          <button
+            type="button"
+            onClick={() => {
+              setIsTopicFilterActive((prev) => !prev);
+              setActiveClusterNode(null);
+            }}
+            aria-pressed={isTopicFilterActive}
+            className={`pointer-events-auto min-w-[164px] max-w-full text-left backdrop-blur-sm px-5 py-2.5 rounded-[28px] border transition active:scale-[0.98] ${
+              isTopicFilterActive
+                ? "bg-brand-orange text-white border-brand-orange shadow-[0_6px_18px_rgba(255,133,0,0.32)]"
+                : "bg-white/95 text-zinc-900 border-black/[0.04] shadow-[0_4px_14px_rgba(0,0,0,0.10)] hover:bg-white"
+            }`}
+            title={
+              isTopicFilterActive
+                ? `${dailyTopicLabel}：${dailyTopic}（お題で絞り込み中・タップで全表示）`
+                : `${dailyTopicLabel}：${dailyTopic}（タップでこのお題の投稿だけ表示）`
+            }
           >
-            <p className="text-[10px] sm:text-[11px] font-bold text-brand-orange leading-tight">
-              {dailyTopicLabel}
-            </p>
-            <h1 className="mt-0.5 text-[15px] sm:text-base font-bold text-zinc-900 leading-snug break-words">
+            <div className="flex items-center gap-2">
+              <p
+                className={`text-[10px] sm:text-[11px] font-bold leading-tight ${
+                  isTopicFilterActive ? "text-white/95" : "text-brand-orange"
+                }`}
+              >
+                {dailyTopicLabel}
+              </p>
+              {isTopicFilterActive && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold text-white leading-none">
+                  絞り込み中
+                </span>
+              )}
+            </div>
+            <h1
+              className={`mt-0.5 text-[15px] sm:text-base font-bold leading-snug break-words ${
+                isTopicFilterActive ? "text-white" : "text-zinc-900"
+              }`}
+            >
               {dailyTopic}
             </h1>
-          </div>
+          </button>
 
           {visibleDrafts.length > 0 && (
             <button

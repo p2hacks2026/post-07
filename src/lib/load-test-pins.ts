@@ -112,6 +112,7 @@ export function generateLoadTestGridPins(
       latitude,
       longitude,
       caption: `ローカル負荷テスト用ピン #${i + 1}（間隔 ${spacingMeters}m / ${rows}x${cols} グリッド）`,
+      topic: null,
       tags: [tag1, tag2],
       created_at: new Date(now - i * 1000).toISOString(),
       profiles: {

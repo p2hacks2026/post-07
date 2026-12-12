@@ -19,8 +19,6 @@ export interface SpecialTopicSchedule {
   startAt: string;
   /** 終了日時（ISO 8601・タイムゾーン付き、排他） */
   endAt: string;
-  /** true のとき、この期間中は期間内に投稿されたピンのみを地図上に表示する */
-  filterPinsToPeriod: boolean;
 }
 
 export interface ActiveTopicState {
@@ -42,11 +40,10 @@ export const SPECIAL_TOPIC_SCHEDULES: readonly SpecialTopicSchedule[] = [
   {
     id: "presentation-2026-12-12",
     // TODO: 発表日限定のお題が決まったら下の文字列を差し替えてください
-    topic: "【仮】発表日限定のお題（ここを差し替え）",
+    topic: "【本日限定!】講堂でいつも見てなかった場所",
     label: "発表日限定のお題",
     startAt: "2026-12-12T00:00:00+09:00",
     endAt: "2026-12-14T00:00:00+09:00",
-    filterPinsToPeriod: true,
   },
 ];
 
@@ -147,13 +144,31 @@ export function getActiveSpecialTopic(
 }
 
 /**
- * 投稿日時（ISO文字列）が指定された特別お題スケジュールの期間内かどうかを判定する。
+ * ピンに紐づくお題を返す。topic 列が未設定の場合は投稿日時から算出する。
  */
-export function isPinInSpecialTopicPeriod(
-  createdAt: string,
-  schedule: SpecialTopicSchedule,
+export function getResolvedPinTopic(pin: {
+  topic?: string | null;
+  created_at: string;
+}): string {
+  const storedTopic = pin.topic?.trim();
+  if (storedTopic) {
+    return storedTopic;
+  }
+  const date = new Date(pin.created_at);
+  if (Number.isNaN(date.getTime())) {
+    return getDailyTopic();
+  }
+  return getDailyTopic(date);
+}
+
+/**
+ * ピンのお題が指定されたお題テキストと一致するかを判定する。
+ */
+export function doesPinMatchTopic(
+  pin: { topic?: string | null; created_at: string },
+  targetTopic: string,
 ): boolean {
-  return isDateWithinSchedule(new Date(createdAt), schedule);
+  return getResolvedPinTopic(pin) === targetTopic.trim();
 }
 
 /**
