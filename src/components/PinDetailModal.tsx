@@ -143,7 +143,7 @@ function PinDetailModalContent({
   return (
     <div
       data-detail-backdrop="true"
-      className="fixed inset-0 z-50 bg-[#FF8500] text-white flex flex-col overflow-hidden select-none"
+      className="fixed inset-0 z-50 bg-brand-orange text-white flex flex-col overflow-hidden select-none"
       role="dialog"
       aria-modal="true"
       aria-label="投稿の詳細"
@@ -273,7 +273,7 @@ function PinDetailModalContent({
         >
           {/* カード上部：MEMO ＋ 投稿者・日付 */}
           <div className="flex items-baseline justify-between gap-3 pb-1.5 border-b border-zinc-400/80">
-            <span className="text-sm font-black tracking-wide text-[#F58220] shrink-0">
+            <span className="text-sm font-black tracking-wide text-brand-orange shrink-0">
               MEMO
             </span>
             <p className="text-[11px] sm:text-xs font-bold text-zinc-800 truncate tabular-nums">
@@ -291,7 +291,7 @@ function PinDetailModalContent({
           <div className="mt-3 flex items-end justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               {currentPin.is_public && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-[#E06A00] border border-orange-200/90">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-orange/10 text-brand-orange border border-brand-orange/30">
                   <Globe className="w-3 h-3 shrink-0" />
                   <span>全体</span>
                 </span>
@@ -299,7 +299,7 @@ function PinDetailModalContent({
               {currentPin.group_ids.map((gid) => (
                 <span
                   key={gid}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/90"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-yellow/25 text-zinc-900 border border-brand-yellow/70"
                 >
                   <Users className="w-3 h-3 shrink-0" />
                   <span className="max-w-[140px] truncate">
@@ -308,7 +308,7 @@ function PinDetailModalContent({
                 </span>
               ))}
               {!currentPin.is_public && currentPin.group_ids.length === 0 && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/90">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-green/10 text-brand-green border border-brand-green/30">
                   <Lock className="w-3 h-3 shrink-0" />
                   <span>自分のみ</span>
                 </span>

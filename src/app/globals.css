@@ -3,11 +3,19 @@
 :root {
   --background: #f4f4f5;
   --foreground: #18181b;
+  --brand-orange: #ff8500;
+  --brand-yellow: #ffce4c;
+  --brand-green: #168a3b;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-orange-hover: color-mix(in srgb, var(--brand-orange) 88%, black);
+  --color-brand-yellow: var(--brand-yellow);
+  --color-brand-green: var(--brand-green);
+  --color-brand-green-hover: color-mix(in srgb, var(--brand-green) 88%, black);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

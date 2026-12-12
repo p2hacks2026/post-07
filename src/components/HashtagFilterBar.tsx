@@ -30,7 +30,7 @@ export function HashtagFilterBar({
           onClick={onClearTags}
           className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-sm transition-all active:scale-95 ${
             isAllSelected
-              ? "bg-orange-500 text-white shadow-orange-500/30 ring-2 ring-white/80"
+              ? "bg-brand-orange text-white shadow-brand-orange/30 ring-2 ring-white/80"
               : "bg-white/95 text-zinc-700 hover:bg-white border border-zinc-200/80"
           }`}
         >
@@ -68,7 +68,7 @@ export function HashtagFilterBar({
               onClick={() => onToggleTag(tag)}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold shadow-sm transition-all active:scale-95 ${
                 isSelected
-                  ? "bg-indigo-600 text-white shadow-indigo-600/30 ring-2 ring-white/80"
+                  ? "bg-brand-green text-white shadow-brand-green/30 ring-2 ring-white/80"
                   : "bg-white/95 text-zinc-700 hover:bg-white border border-zinc-200/80"
               }`}
             >

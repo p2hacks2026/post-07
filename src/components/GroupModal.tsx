@@ -568,7 +568,7 @@ function GroupModalBody({
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-xl bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
               {mode === "create" ? (
                 <Plus className="w-4 h-4" />
               ) : mode === "join" ? (
@@ -612,7 +612,7 @@ function GroupModalBody({
                   value={groupName}
                   onChange={(e) => setGroupName(e.target.value)}
                   placeholder="例：フィールドワーク A班"
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-orange"
                   autoFocus
                   required
                 />
@@ -624,7 +624,7 @@ function GroupModalBody({
               <button
                 type="submit"
                 disabled={isSubmitting || !groupName.trim()}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-orange-500 text-white font-bold text-sm shadow-lg shadow-orange-500/25 hover:bg-orange-600 disabled:opacity-50 transition"
+                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-brand-orange text-white font-bold text-sm shadow-lg shadow-brand-orange/25 hover:bg-brand-orange-hover disabled:opacity-50 transition"
               >
                 {isSubmitting ? (
                   <>
@@ -656,7 +656,7 @@ function GroupModalBody({
                   value={joinInput}
                   onChange={(e) => setJoinInput(e.target.value)}
                   placeholder="https://.../join/... または招待トークン"
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-zinc-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-zinc-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-green"
                   autoFocus
                   required
                 />
@@ -668,7 +668,7 @@ function GroupModalBody({
               <button
                 type="submit"
                 disabled={isSubmitting || !joinInput.trim()}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-indigo-600 text-white font-bold text-sm shadow-lg shadow-indigo-600/25 hover:bg-indigo-700 disabled:opacity-50 transition"
+                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-brand-green text-white font-bold text-sm shadow-lg shadow-brand-green/25 hover:bg-brand-green-hover disabled:opacity-50 transition"
               >
                 {isSubmitting ? (
                   <>
@@ -699,8 +699,8 @@ function GroupModalBody({
                 <span
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
                     isOwner
-                      ? "bg-orange-100 text-orange-700"
-                      : "bg-indigo-100 text-indigo-700"
+                      ? "bg-brand-orange/15 text-brand-orange"
+                      : "bg-brand-green/15 text-brand-green"
                   }`}
                 >
                   {isOwner ? "作成者" : "メンバー"}
@@ -719,7 +719,7 @@ function GroupModalBody({
                     <button
                       type="button"
                       onClick={() => copyInviteUrl(createdInvite)}
-                      className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition shrink-0"
+                      className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-brand-green text-white text-xs font-bold hover:bg-brand-green-hover transition shrink-0"
                     >
                       {copiedInviteId === createdInvite.id ? (
                         <>
@@ -808,7 +808,7 @@ function GroupModalBody({
                           type="button"
                           onClick={handleIssueInvite}
                           disabled={isIssuingInvite}
-                          className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 transition"
+                          className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-brand-green text-white text-xs font-bold hover:bg-brand-green-hover disabled:opacity-50 transition"
                         >
                           {isIssuingInvite ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -859,7 +859,7 @@ function GroupModalBody({
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-7 h-7 rounded-full overflow-hidden bg-orange-100 border border-orange-200 flex items-center justify-center shrink-0">
+                                <div className="w-7 h-7 rounded-full overflow-hidden bg-brand-orange/15 border border-brand-orange/30 flex items-center justify-center shrink-0">
                                   {member.profiles?.icon_url ? (
                                     // eslint-disable-next-line @next/next/no-img-element
                                     <img
@@ -868,7 +868,7 @@ function GroupModalBody({
                                       className="w-full h-full object-cover"
                                     />
                                   ) : (
-                                    <span className="text-[11px] font-bold text-orange-600">
+                                    <span className="text-[11px] font-bold text-brand-orange">
                                       {(memberName[0] || "U").toUpperCase()}
                                     </span>
                                   )}
@@ -877,7 +877,7 @@ function GroupModalBody({
                                   {memberName}
                                 </span>
                                 {member.role === "owner" && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-700 shrink-0">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-orange/15 text-brand-orange shrink-0">
                                     作成者
                                   </span>
                                 )}
@@ -940,7 +940,7 @@ function GroupModalBody({
                     onSelectGroup(displayGroup.id);
                     onClose();
                   }}
-                  className="w-full py-3 rounded-2xl bg-orange-500 text-white font-bold text-sm hover:bg-orange-600 transition"
+                  className="w-full py-3 rounded-2xl bg-brand-orange text-white font-bold text-sm hover:bg-brand-orange-hover transition"
                 >
                   このグループのマップを開く
                 </button>
@@ -982,8 +982,8 @@ function GroupModalBody({
                       </button>
                     )
                   ) : confirmAction === "leave" ? (
-                    <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2.5">
-                      <p className="text-xs font-semibold text-amber-900">
+                    <div className="p-3.5 rounded-2xl bg-brand-yellow/20 border border-brand-yellow/60 space-y-2.5">
+                      <p className="text-xs font-semibold text-zinc-900">
                         グループ「{displayGroup.name}」から脱退しますか？（このグループへの投稿共有も解除されますが、自分の記録には残ります）
                       </p>
                       <div className="flex items-center gap-2">

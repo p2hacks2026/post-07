@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { ExclamationPin3DCanvas } from "@/components/ExclamationPin3DCanvas";
+import { BRAND_COLORS } from "@/lib/theme-colors";
 
 export interface PostCaptureStageProps {
   imageUrl: string;
@@ -257,7 +258,7 @@ export function PostCaptureStage({
         }
       }}
       className={`fixed inset-0 z-50 flex flex-col overflow-hidden select-none transition-colors duration-700 ease-out ${
-        isRoad ? "bg-[#FF7A00] cursor-pointer" : "bg-white"
+        isRoad ? "bg-brand-orange cursor-pointer" : "bg-white"
       }`}
     >
       {/* オレンジ背景フェーズ：どの画面サイズでも右端から左下角へ引かれるS字の黄色い道（背面レイヤー） */}
@@ -275,7 +276,7 @@ export function PostCaptureStage({
             <path
               d={roadGeometry.pathD}
               fill="none"
-              stroke="#FFCE4C"
+              stroke={BRAND_COLORS.yellow}
               strokeWidth={roadGeometry.strokeWidth}
               strokeLinecap="round"
               strokeLinejoin="round"

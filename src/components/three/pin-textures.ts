@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { BRAND_COLORS } from "@/lib/theme-colors";
 import type { PinWithProfile } from "@/types/database";
 
 /** 読み込みに失敗した URL を再試行しない期間（ミリ秒） */
@@ -197,7 +198,7 @@ export class PinTextureManager {
 
         if (idx > 0) {
           ctx.save();
-          ctx.strokeStyle = "#facc15";
+          ctx.strokeStyle = BRAND_COLORS.yellow;
           ctx.lineWidth = 4;
           ctx.setLineDash([10, 8]);
           ctx.beginPath();
@@ -247,7 +248,7 @@ export class PinTextureManager {
     canvas.height = 128;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      ctx.fillStyle = "#f97316";
+      ctx.fillStyle = BRAND_COLORS.orange;
       ctx.fillRect(0, 0, 256, 128);
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 64px sans-serif";
@@ -295,7 +296,7 @@ export class PinTextureManager {
     canvas.height = 128;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      ctx.fillStyle = "#312e81";
+      ctx.fillStyle = BRAND_COLORS.green;
       ctx.fillRect(0, 0, 256, 128);
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 54px sans-serif";

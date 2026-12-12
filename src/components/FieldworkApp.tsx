@@ -701,11 +701,15 @@ export function FieldworkApp({
   const handleGroupRenamed = (updated: GroupWithRole) => {
     if (supabaseReady && !updated.id.startsWith("demo-")) {
       setDbGroups((prev) =>
-        prev.map((g) => (g.id === updated.id ? { ...g, name: updated.name } : g)),
+        prev.map((g) =>
+          g.id === updated.id ? { ...g, name: updated.name } : g,
+        ),
       );
     } else {
       setDemoGroups((prev) =>
-        prev.map((g) => (g.id === updated.id ? { ...g, name: updated.name } : g)),
+        prev.map((g) =>
+          g.id === updated.id ? { ...g, name: updated.name } : g,
+        ),
       );
     }
   };
@@ -801,7 +805,7 @@ export function FieldworkApp({
           className="pointer-events-auto min-w-[164px] max-w-[calc(100%-4.75rem)] bg-white/95 backdrop-blur-sm px-5 py-2.5 rounded-[28px] shadow-[0_4px_14px_rgba(0,0,0,0.10)] border border-black/[0.04]"
           title={`今日のお題：${dailyTopic}`}
         >
-          <p className="text-[10px] sm:text-[11px] font-bold text-[#F58220] leading-tight">
+          <p className="text-[10px] sm:text-[11px] font-bold text-brand-orange leading-tight">
             今日のお題
           </p>
           <h1 className="mt-0.5 text-[15px] sm:text-base font-bold text-zinc-900 leading-snug break-words">
@@ -813,7 +817,7 @@ export function FieldworkApp({
           <button
             type="button"
             onClick={() => setIsProfileModalOpen(true)}
-            className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-[#F6C853] shadow-[0_4px_12px_rgba(0,0,0,0.10)] flex items-center justify-center transition hover:scale-105 active:scale-95"
+            className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-brand-yellow shadow-[0_4px_12px_rgba(0,0,0,0.10)] flex items-center justify-center transition hover:scale-105 active:scale-95"
             aria-label={
               isLoggedIn
                 ? profile?.name
@@ -839,27 +843,27 @@ export function FieldworkApp({
                     className="w-full h-full object-cover"
                   />
                 ) : profile?.name?.trim() ? (
-                  <span className="text-base font-extrabold text-[#F58220]">
+                  <span className="text-base font-extrabold text-brand-orange">
                     {profile.name.trim()[0].toUpperCase()}
                   </span>
                 ) : (
-                  <User className="w-6 h-6 text-[#F7C143]" />
+                  <User className="w-6 h-6 text-brand-yellow" />
                 )
               ) : (
-                <UserRound className="w-6 h-6 text-[#F58220]" />
+                <UserRound className="w-6 h-6 text-brand-orange" />
               )}
             </span>
           </button>
 
           <button
             type="button"
-            className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-[#F6C853] shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-[#F7C143] flex items-center justify-center transition hover:scale-105 active:scale-95"
+            className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-brand-yellow shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-brand-yellow flex items-center justify-center transition hover:scale-105 active:scale-95"
             aria-label="通知"
             title="通知"
           >
             <NotificationBellIcon className="w-7 h-7 sm:w-8 sm:h-8" />
             <span
-              className="absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-[#F58220]"
+              className="absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-brand-orange"
               aria-hidden="true"
             />
           </button>
@@ -925,13 +929,13 @@ export function FieldworkApp({
       <button
         type="button"
         onClick={handleOpenPostModal}
-        className="fixed bottom-6 right-5 z-30 w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-[#F38B1C] shadow-[0_4px_14px_rgba(0,0,0,0.14)] text-[#F58220] flex items-center justify-center transition hover:scale-105 active:scale-95"
+        className="fixed bottom-6 right-5 z-30 w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-brand-orange shadow-[0_4px_14px_rgba(0,0,0,0.14)] text-brand-orange flex items-center justify-center transition hover:scale-105 active:scale-95"
         aria-label="新しい気づきを撮影して投稿"
         title="気づきを撮影"
       >
         <CaptureExclamationIcon className="w-7 h-10 sm:w-8 sm:h-11" />
         <span
-          className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border-[1.5px] border-[#F38B1C] text-[#F38B1C] flex items-center justify-center shadow-xs"
+          className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border-[1.5px] border-brand-orange text-brand-orange flex items-center justify-center shadow-xs"
           aria-hidden="true"
         >
           <CapturePlusIcon className="w-3.5 h-3.5" />
