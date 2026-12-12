@@ -5,20 +5,42 @@ import {
   ChevronLeft,
   ChevronRight,
   Globe,
+  Layers,
   Lock,
+  LogIn,
+  MessageSquarePlus,
+  Pencil,
   Trash2,
   Users,
   X,
 } from "lucide-react";
 import { CustomScrollArea } from "@/components/CustomScrollArea";
 import { PinDetail3DViewer } from "@/components/PinDetail3DViewer";
+import {
+  PinMemoComposerModal,
+  PinMemoListOverlay,
+} from "@/components/PinMemoModals";
 import { getResolvedPinTopic } from "@/lib/daily-topics";
-import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
+import { createClient } from "@/lib/supabase/client";
+import type {
+  ClusterNodeItem,
+  PinCommentWithProfile,
+  PinWithProfile,
+  ProfileRow,
+} from "@/types/database";
 
 interface PinDetailModalProps {
   clusterNode: ClusterNodeItem | null;
   currentUserId: string | null;
+  currentUserProfile: ProfileRow | null;
+  isSupabaseReady: boolean;
   groupNameById: Record<string, string>;
+  demoCommentsByPinId?: Record<string, PinCommentWithProfile[]>;
+  onDemoCommentsChange?: (
+    pinId: string,
+    nextComments: PinCommentWithProfile[]
+  ) => void;
+  onRequireAuth?: () => void;
   onClose: () => void;
   onDeletePin: (pin: PinWithProfile) => Promise<void>;
 }
@@ -32,10 +54,34 @@ function formatPinDate(iso: string): string {
   return `${y}/${m}/${d}`;
 }
 
+function isRemotePinId(pinId: string, isSupabaseReady: boolean): boolean {
+  return (
+    isSupabaseReady &&
+    !pinId.startsWith("demo-") &&
+    !pinId.startsWith("local-") &&
+    !pinId.startsWith("loadtest-")
+  );
+}
+
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    Boolean(target.closest("button, a, input, textarea, [role='button']"))
+  );
+}
+
 interface PinDetailModalContentProps {
   clusterNode: ClusterNodeItem;
   currentUserId: string | null;
+  currentUserProfile: ProfileRow | null;
+  isSupabaseReady: boolean;
   groupNameById: Record<string, string>;
+  demoCommentsByPinId?: Record<string, PinCommentWithProfile[]>;
+  onDemoCommentsChange?: (
+    pinId: string,
+    nextComments: PinCommentWithProfile[]
+  ) => void;
+  onRequireAuth?: () => void;
   onClose: () => void;
   onDeletePin: (pin: PinWithProfile) => Promise<void>;
 }
@@ -43,7 +89,12 @@ interface PinDetailModalContentProps {
 function PinDetailModalContent({
   clusterNode,
   currentUserId,
+  currentUserProfile,
+  isSupabaseReady,
   groupNameById,
+  demoCommentsByPinId,
+  onDemoCommentsChange,
+  onRequireAuth,
   onClose,
   onDeletePin,
 }: PinDetailModalContentProps) {
@@ -52,17 +103,21 @@ function PinDetailModalContent({
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const backdropPointerDownRef = useRef(false);
+  const [isMemoListOpen, setIsMemoListOpen] = useState(false);
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [remoteCommentsByPinId, setRemoteCommentsByPinId] = useState<
+    Record<string, PinCommentWithProfile[]>
+  >({});
+  const [commentErrorByPinId, setCommentErrorByPinId] = useState<
+    Record<string, string>
+  >({});
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  const backdropPointerDownRef = useRef(false);
+  const touchStartPointRef = useRef<{ x: number; y: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(
+    null
+  );
+  const lastDoubleTapOpenAtRef = useRef(0);
 
   const pins = clusterNode.pins;
   const safeIndex = Math.min(activeIndex, pins.length - 1);
@@ -72,41 +127,275 @@ function PinDetailModalContent({
     currentUserId && currentPin.user_id === currentUserId
   );
 
+  const isRemote = isRemotePinId(currentPin.id, isSupabaseReady);
+  const comments: PinCommentWithProfile[] = isRemote
+    ? (remoteCommentsByPinId[currentPin.id] ?? [])
+    : (demoCommentsByPinId?.[currentPin.id] ?? []);
+  const isCommentsLoading =
+    isRemote &&
+    !(currentPin.id in remoteCommentsByPinId) &&
+    !(currentPin.id in commentErrorByPinId);
+  const commentsLoadError = isRemote
+    ? (commentErrorByPinId[currentPin.id] ?? null)
+    : null;
+  const myComment = currentUserId
+    ? (comments.find((c) => c.user_id === currentUserId) ?? null)
+    : null;
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (isComposerOpen) {
+        setIsComposerOpen(false);
+      } else if (isMemoListOpen) {
+        setIsMemoListOpen(false);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isComposerOpen, isMemoListOpen, onClose]);
+
+  useEffect(() => {
+    if (!isRemote) return;
+    const pinId = currentPin.id;
+    let cancelled = false;
+    const supabase = createClient();
+
+    void supabase
+      .from("pin_comments")
+      .select(
+        "id, pin_id, user_id, body, created_at, updated_at, profiles(id, name, icon_url)"
+      )
+      .eq("pin_id", pinId)
+      .order("created_at", { ascending: true })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          console.error("Failed to load pin comments:", error);
+          setCommentErrorByPinId((prev) => ({
+            ...prev,
+            [pinId]: "メモの読み込みに失敗しました",
+          }));
+          return;
+        }
+        const rows = (data ?? []) as unknown as PinCommentWithProfile[];
+        setRemoteCommentsByPinId((prev) => ({
+          ...prev,
+          [pinId]: rows,
+        }));
+        setCommentErrorByPinId((prev) => {
+          if (!(pinId in prev)) return prev;
+          const next = { ...prev };
+          delete next[pinId];
+          return next;
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPin.id, isRemote]);
+
   const pinTopic = getResolvedPinTopic(currentPin);
   const authorName = currentPin.profiles?.name || "フィールドワーカー";
   const formattedDate = formatPinDate(currentPin.created_at);
+  const totalMemoCount = 1 + comments.length;
 
-  const goPrev = () => {
+  const resetPerPinUi = () => {
     setConfirmDeleteId(null);
     setIsExpanded(false);
+    setIsMemoListOpen(false);
+    setIsComposerOpen(false);
+    lastTapRef.current = null;
+  };
+
+  const goPrev = () => {
+    resetPerPinUi();
     setActiveIndex((prev) => (prev > 0 ? prev - 1 : pins.length - 1));
   };
 
   const goNext = () => {
-    setConfirmDeleteId(null);
-    setIsExpanded(false);
+    resetPerPinUi();
     setActiveIndex((prev) => (prev < pins.length - 1 ? prev + 1 : 0));
   };
 
   const handleCardTouchStart = (e: React.TouchEvent) => {
-    if (!hasMultiplePins) return;
-    setTouchStartX(e.touches[0].clientX);
+    const touch = e.touches[0];
+    if (!touch) return;
+    touchStartPointRef.current = { x: touch.clientX, y: touch.clientY };
+    if (hasMultiplePins) {
+      setTouchStartX(touch.clientX);
+    }
   };
 
   const handleCardTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX === null || !hasMultiplePins) return;
-    const deltaX = e.changedTouches[0].clientX - touchStartX;
-    if (deltaX > 45) goPrev();
-    else if (deltaX < -45) goNext();
+    const touch = e.changedTouches[0];
+    const startPoint = touchStartPointRef.current;
+    touchStartPointRef.current = null;
+
+    if (touch && hasMultiplePins && touchStartX !== null) {
+      const deltaX = touch.clientX - touchStartX;
+      if (deltaX > 45) {
+        setTouchStartX(null);
+        lastTapRef.current = null;
+        goPrev();
+        return;
+      }
+      if (deltaX < -45) {
+        setTouchStartX(null);
+        lastTapRef.current = null;
+        goNext();
+        return;
+      }
+    }
     setTouchStartX(null);
+
+    if (!touch || !startPoint) {
+      lastTapRef.current = null;
+      return;
+    }
+
+    const moveDist = Math.hypot(
+      touch.clientX - startPoint.x,
+      touch.clientY - startPoint.y
+    );
+    if (moveDist < 12 && !isInteractiveTarget(e.target)) {
+      const now = Date.now();
+      const prevTap = lastTapRef.current;
+      if (
+        prevTap &&
+        now - prevTap.time <= 320 &&
+        Math.hypot(touch.clientX - prevTap.x, touch.clientY - prevTap.y) < 36
+      ) {
+        lastTapRef.current = null;
+        lastDoubleTapOpenAtRef.current = now;
+        setIsMemoListOpen(true);
+      } else {
+        lastTapRef.current = {
+          time: now,
+          x: touch.clientX,
+          y: touch.clientY,
+        };
+      }
+    } else {
+      lastTapRef.current = null;
+    }
+  };
+
+  const handleCardDoubleClick = (e: React.MouseEvent) => {
+    if (Date.now() - lastDoubleTapOpenAtRef.current < 450) return;
+    if (isInteractiveTarget(e.target)) return;
+    setIsMemoListOpen(true);
+  };
+
+  const handleSubmitComment = async (body: string) => {
+    if (!currentUserId) {
+      throw new Error("コメントを書くにはログインが必要です");
+    }
+    if (isOwner) {
+      throw new Error("投稿者本人はコメントメモを追加できません");
+    }
+
+    const targetPinId = currentPin.id;
+
+    if (isRemote) {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("upsert_pin_comment", {
+        p_pin_id: targetPinId,
+        p_body: body,
+      });
+
+      if (error || !data) {
+        throw new Error(error?.message || "メモの保存に失敗しました");
+      }
+
+      const savedComment: PinCommentWithProfile = {
+        ...data,
+        profiles: currentUserProfile
+          ? {
+              id: currentUserProfile.id,
+              name: currentUserProfile.name,
+              icon_url: currentUserProfile.icon_url,
+            }
+          : {
+              id: currentUserId,
+              name: "あなた",
+              icon_url: null,
+            },
+      };
+
+      setRemoteCommentsByPinId((prev) => {
+        const list = prev[targetPinId] ?? [];
+        const exists = list.some((c) => c.user_id === currentUserId);
+        const nextList = exists
+          ? list.map((c) => (c.user_id === currentUserId ? savedComment : c))
+          : [...list, savedComment];
+        return { ...prev, [targetPinId]: nextList };
+      });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const existing = comments.find((c) => c.user_id === currentUserId);
+    const savedDemoComment: PinCommentWithProfile = {
+      id: existing?.id ?? `demo-comment-${crypto.randomUUID()}`,
+      pin_id: targetPinId,
+      user_id: currentUserId,
+      body,
+      created_at: existing?.created_at ?? nowIso,
+      updated_at: nowIso,
+      profiles: currentUserProfile
+        ? {
+            id: currentUserProfile.id,
+            name: currentUserProfile.name,
+            icon_url: currentUserProfile.icon_url,
+          }
+        : {
+            id: currentUserId,
+            name: "ゲストワーカー",
+            icon_url: null,
+          },
+    };
+    const nextList = existing
+      ? comments.map((c) =>
+          c.user_id === currentUserId ? savedDemoComment : c
+        )
+      : [...comments, savedDemoComment];
+    onDemoCommentsChange?.(targetPinId, nextList);
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    const targetPinId = currentPin.id;
+
+    if (isRemote) {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("pin_comments")
+        .delete()
+        .eq("id", commentId);
+      if (error) {
+        throw new Error(error.message);
+      }
+      setRemoteCommentsByPinId((prev) => ({
+        ...prev,
+        [targetPinId]: (prev[targetPinId] ?? []).filter(
+          (c) => c.id !== commentId
+        ),
+      }));
+      return;
+    }
+
+    const nextList = comments.filter((c) => c.id !== commentId);
+    onDemoCommentsChange?.(targetPinId, nextList);
   };
 
   const handleExecuteDelete = async () => {
     setIsDeleting(true);
     try {
       await onDeletePin(currentPin);
-      setConfirmDeleteId(null);
-      setIsExpanded(false);
+      resetPerPinUi();
       if (pins.length <= 1) onClose();
       else setActiveIndex(0);
     } finally {
@@ -160,7 +449,7 @@ function PinDetailModalContent({
       {/* メイン縦レイアウト */}
       <div
         data-detail-backdrop="true"
-        className="w-full max-w-[440px] mx-auto flex-1 min-h-0 flex flex-col px-5 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] sm:pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-[max(1.75rem,calc(env(safe-area-inset-bottom)+1rem))]"
+        className="w-full max-w-[440px] mx-auto flex-1 min-h-0 flex flex-col px-5 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] sm:pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))]"
       >
         {/* お題 */}
         <div
@@ -178,7 +467,7 @@ function PinDetailModalContent({
         {/* 中央：3D「！」ビューア＋重なりピン時の左右切替 */}
         <div
           data-detail-backdrop="true"
-          className="relative flex-1 min-h-[210px] w-full flex items-center justify-center mb-1.5"
+          className="relative flex-1 min-h-[190px] w-full flex items-center justify-center mb-1.5"
         >
           <div
             className="w-full h-full max-h-[395px]"
@@ -225,7 +514,7 @@ function PinDetailModalContent({
         {/* 操作ガイド：ダブルタップで展開・折りたたみ */}
         <p
           data-detail-backdrop="true"
-          className="pointer-events-none shrink-0 text-center text-[11px] sm:text-xs font-normal tracking-wide text-white/75 mb-2.5"
+          className="pointer-events-none shrink-0 text-center text-[11px] sm:text-xs font-normal tracking-wide text-white/75 mb-2"
         >
           {isExpanded ? "ダブルタップで折りたたみ" : "ダブルタップで展開"}
         </p>
@@ -234,7 +523,7 @@ function PinDetailModalContent({
         {hasMultiplePins && (
           <div
             data-detail-backdrop="true"
-            className="shrink-0 flex items-center justify-center gap-1.5 mb-2.5"
+            className="shrink-0 flex items-center justify-center gap-1.5 mb-2"
           >
             {pins.map((p, idx) => (
               <button
@@ -242,8 +531,7 @@ function PinDetailModalContent({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setConfirmDeleteId(null);
-                  setIsExpanded(false);
+                  resetPerPinUi();
                   setActiveIndex(idx);
                 }}
                 className={`h-1.5 rounded-full transition-all ${
@@ -257,96 +545,198 @@ function PinDetailModalContent({
           </div>
         )}
 
-        {/* 下部：白いノート罫線付きMEMOカード */}
+        {/* 下部：重ねメモカード（最前面は常に投稿者のMEMO） */}
         <div
-          className="shrink-0 rounded-[28px] bg-white text-zinc-900 shadow-[0_10px_30px_rgba(160,60,0,0.2)] px-6 pt-5 pb-4"
+          className="relative shrink-0 mt-0.5"
           onClick={(e) => e.stopPropagation()}
-          onTouchStart={handleCardTouchStart}
-          onTouchEnd={handleCardTouchEnd}
         >
-          {/* カード上部：MEMO ＋ 投稿者・日付 */}
-          <div className="flex items-baseline justify-between gap-3 pb-1.5 border-b border-zinc-400/80">
-            <span className="text-sm font-black tracking-wide text-brand-orange shrink-0">
-              MEMO
-            </span>
-            <p className="text-[11px] sm:text-xs font-bold text-zinc-800 truncate tabular-nums">
-              <span>{authorName}</span>
-              {formattedDate && <span className="ml-1.5">{formattedDate}</span>}
-            </p>
-          </div>
+          {comments.length >= 2 && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-3 -bottom-2.5 top-2 rounded-[28px] bg-white/80 border border-orange-200/60 shadow-[0_8px_20px_rgba(160,60,0,0.14)] -rotate-[1.1deg]"
+            />
+          )}
+          {comments.length >= 1 && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-1.5 -bottom-1.5 top-1 rounded-[28px] bg-white/92 border border-orange-200/70 shadow-[0_8px_22px_rgba(160,60,0,0.16)] rotate-[1.1deg]"
+            />
+          )}
 
-          {/* ノート罫線付きメモ本文（空でも常に罫線を表示） */}
-          <CustomScrollArea
-            scrollClassName="memo-ruled-detail min-h-[6.45rem] max-h-[8.6rem] pr-4 text-[13px] sm:text-sm text-zinc-800 whitespace-pre-wrap break-words select-text"
-            trackInsetClassName="top-1 bottom-0 right-0"
+          <div
+            className="relative z-10 rounded-[28px] bg-white text-zinc-900 shadow-[0_10px_30px_rgba(160,60,0,0.2)] px-6 pt-5 pb-4"
+            onDoubleClick={handleCardDoubleClick}
+            onTouchStart={handleCardTouchStart}
+            onTouchEnd={handleCardTouchEnd}
           >
-            {currentPin.caption || ""}
-          </CustomScrollArea>
-
-          {/* 下部：公開範囲・グループ名（左）＋ 削除ボタン（右下） */}
-          <div className="mt-3 flex items-end justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              {currentPin.is_public && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-orange/10 text-brand-orange border border-brand-orange/30">
-                  <Globe className="w-3 h-3 shrink-0" />
-                  <span>全体</span>
+            {/* カード上部：MEMO＋枚数バッジ ＋ 投稿者・日付 */}
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-zinc-400/80">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-sm font-black tracking-wide text-brand-orange">
+                  MEMO
                 </span>
-              )}
-              {currentPin.group_ids.map((gid) => (
-                <span
-                  key={gid}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-yellow/25 text-zinc-900 border border-brand-yellow/70"
+                <button
+                  type="button"
+                  onClick={() => setIsMemoListOpen(true)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold transition active:scale-95 ${
+                    comments.length > 0
+                      ? "bg-brand-orange/15 text-brand-orange hover:bg-brand-orange/20"
+                      : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"
+                  }`}
+                  aria-label={`メモ一覧を開く（全${totalMemoCount}枚）`}
+                  title="メモ一覧を開く"
                 >
-                  <Users className="w-3 h-3 shrink-0" />
-                  <span className="max-w-[140px] truncate">
-                    {groupNameById[gid] ?? "グループ"}
-                  </span>
-                </span>
-              ))}
-              {!currentPin.is_public && currentPin.group_ids.length === 0 && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-green/10 text-brand-green border border-brand-green/30">
-                  <Lock className="w-3 h-3 shrink-0" />
-                  <span>自分のみ</span>
-                </span>
-              )}
+                  <Layers className="w-3 h-3 shrink-0" />
+                  <span>全{totalMemoCount}枚</span>
+                </button>
+              </div>
+              <p className="text-[11px] sm:text-xs font-bold text-zinc-800 truncate tabular-nums">
+                <span>{authorName}</span>
+                {formattedDate && (
+                  <span className="ml-1.5">{formattedDate}</span>
+                )}
+              </p>
             </div>
 
-            {isOwner && (
-              <div className="shrink-0">
-                {confirmDeleteId === currentPin.id ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={isDeleting}
-                      onClick={handleExecuteDelete}
-                      className="px-2.5 py-1 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-50 transition"
-                    >
-                      {isDeleting ? "削除中..." : "削除する"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="px-2 py-1 rounded-xl bg-zinc-100 text-zinc-600 text-xs font-semibold hover:bg-zinc-200 transition"
-                    >
-                      戻る
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(currentPin.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 active:scale-95 transition"
-                    aria-label="この投稿を削除"
+            {/* ノート罫線付きメモ本文（空でも常に罫線を表示） */}
+            <CustomScrollArea
+              scrollClassName="memo-ruled-detail min-h-[6.45rem] max-h-[8.6rem] pr-4 text-[13px] sm:text-sm text-zinc-800 whitespace-pre-wrap break-words select-text"
+              trackInsetClassName="top-1 bottom-0 right-0"
+            >
+              {currentPin.caption || ""}
+            </CustomScrollArea>
+
+            {/* 下部：公開範囲・グループ名（左）＋ 操作ボタン（右下） */}
+            <div className="mt-3 flex items-end justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                {currentPin.is_public && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-orange/10 text-brand-orange border border-brand-orange/30">
+                    <Globe className="w-3 h-3 shrink-0" />
+                    <span>全体</span>
+                  </span>
+                )}
+                {currentPin.group_ids.map((gid) => (
+                  <span
+                    key={gid}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-yellow/25 text-zinc-900 border border-brand-yellow/70"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>削除</span>
-                  </button>
+                    <Users className="w-3 h-3 shrink-0" />
+                    <span className="max-w-[140px] truncate">
+                      {groupNameById[gid] ?? "グループ"}
+                    </span>
+                  </span>
+                ))}
+                {!currentPin.is_public && currentPin.group_ids.length === 0 && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-green/10 text-brand-green border border-brand-green/30">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>自分のみ</span>
+                  </span>
                 )}
               </div>
-            )}
+
+              {isOwner ? (
+                <div className="shrink-0">
+                  {confirmDeleteId === currentPin.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={handleExecuteDelete}
+                        className="px-2.5 py-1 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-50 transition"
+                      >
+                        {isDeleting ? "削除中..." : "削除する"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2 py-1 rounded-xl bg-zinc-100 text-zinc-600 text-xs font-semibold hover:bg-zinc-200 transition"
+                      >
+                        戻る
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(currentPin.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 active:scale-95 transition"
+                      aria-label="この投稿を削除"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>削除</span>
+                    </button>
+                  )}
+                </div>
+              ) : currentUserId ? (
+                <button
+                  type="button"
+                  onClick={() => setIsComposerOpen(true)}
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold bg-brand-orange text-white shadow-sm shadow-brand-orange/25 hover:bg-brand-orange-hover active:scale-95 transition"
+                >
+                  {myComment ? (
+                    <>
+                      <Pencil className="w-3 h-3" />
+                      <span>メモを編集</span>
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquarePlus className="w-3.5 h-3.5" />
+                      <span>メモを書く</span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onRequireAuth?.()}
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold bg-brand-orange/10 text-brand-orange border border-brand-orange/30 hover:bg-brand-orange/15 active:scale-95 transition"
+                >
+                  <LogIn className="w-3 h-3" />
+                  <span>ログインしてメモを書く</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
+
+        {/* 操作ガイド：ダブルタップでメモ一覧 */}
+        <p
+          data-detail-backdrop="true"
+          className="pointer-events-none shrink-0 mt-3 text-center text-[11px] font-medium tracking-wide text-white/80"
+        >
+          ダブルタップでメモ一覧（全{totalMemoCount}枚）
+        </p>
       </div>
+
+      {isMemoListOpen && (
+        <PinMemoListOverlay
+          pin={currentPin}
+          pinTopic={pinTopic}
+          comments={comments}
+          isLoading={isCommentsLoading}
+          loadError={commentsLoadError}
+          currentUserId={currentUserId}
+          isOwner={isOwner}
+          myComment={myComment}
+          onClose={() => setIsMemoListOpen(false)}
+          onOpenComposer={() => setIsComposerOpen(true)}
+          onDeleteComment={handleDeleteComment}
+          onRequireAuth={onRequireAuth}
+        />
+      )}
+
+      {isComposerOpen && (
+        <PinMemoComposerModal
+          initialBody={myComment?.body ?? ""}
+          hasExistingComment={Boolean(myComment)}
+          onClose={() => setIsComposerOpen(false)}
+          onSubmit={handleSubmitComment}
+          onDelete={
+            myComment
+              ? () => handleDeleteComment(myComment.id)
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }
@@ -354,7 +744,12 @@ function PinDetailModalContent({
 export function PinDetailModal({
   clusterNode,
   currentUserId,
+  currentUserProfile,
+  isSupabaseReady,
   groupNameById,
+  demoCommentsByPinId,
+  onDemoCommentsChange,
+  onRequireAuth,
   onClose,
   onDeletePin,
 }: PinDetailModalProps) {
@@ -365,7 +760,12 @@ export function PinDetailModal({
       key={clusterNode.clusterId}
       clusterNode={clusterNode}
       currentUserId={currentUserId}
+      currentUserProfile={currentUserProfile}
+      isSupabaseReady={isSupabaseReady}
       groupNameById={groupNameById}
+      demoCommentsByPinId={demoCommentsByPinId}
+      onDemoCommentsChange={onDemoCommentsChange}
+      onRequireAuth={onRequireAuth}
       onClose={onClose}
       onDeletePin={onDeletePin}
     />
