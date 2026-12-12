@@ -1,6 +1,7 @@
 import type {
   GroupInviteRow,
   GroupWithRole,
+  PinCommentWithProfile,
   PinWithProfile,
 } from "@/types/database";
 
@@ -269,3 +270,17 @@ export const DEMO_PINS: PinWithProfile[] = [
     profiles: DEMO_PROFILES.takaken,
   },
 ];
+
+export const DEMO_PIN_COMMENTS: Record<string, PinCommentWithProfile[]> = {
+  "demo-pin-kokoyu-01": [
+    {
+      id: "demo-comment-1",
+      pin_id: "demo-pin-kokoyu-01",
+      user_id: DEMO_PROFILES.takaken.id,
+      body: "たしかにここの角、通り道でよく靴当たってそう！",
+      created_at: "2026-12-12T10:30:00+09:00",
+      updated_at: "2026-12-12T10:30:00+09:00",
+      profiles: DEMO_PROFILES.takaken,
+    },
+  ],
+};
