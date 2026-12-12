@@ -44,7 +44,19 @@ PAIN POINT
 
 ## スクリーンショット(任意)
 実際に動いているアプリ（https://post-07.vercel.app/）の画面です。
-【画像を貼る】
+<table>
+<tr>
+<td align="center" width="25%"><img src="docs/screenshots/01-map.jpg" width="180" alt="ホームの地図。お題と、立体の「！」が表示されます"><br><sub>ホームの地図。お題と、立体の「！」が表示されます</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/02-camera.jpg" width="180" alt="撮影画面。「！」の柱に合わせた4分割ガイド付き"><br><sub>撮影画面。「！」の柱に合わせた4分割ガイド付き</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/03-pin.jpg" width="180" alt="投稿すると「！」が立ち上がります"><br><sub>投稿すると「！」が立ち上がります</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/04-memo.jpg" width="180" alt="一言（MEMO）を書く画面。後から書くこともできます"><br><sub>一言（MEMO）を書く画面。後から書くこともできます</sub></td>
+</tr>
+<tr>
+<td align="center" width="25%"><img src="docs/screenshots/05-detail.jpg" width="180" alt="「！」の詳細。投稿者のMEMOを読めます"><br><sub>「！」の詳細。投稿者のMEMOを読めます</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/06-memo-flip.jpg" width="180" alt="MEMOをめくって、ほかの人の気づきを見られます"><br><sub>MEMOをめくって、ほかの人の気づきを見られます</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/07-map-pins.jpg" width="180" alt="友達の「！」が増えた地図"><br><sub>友達の「！」が増えた地図</sub></td>
+</tr>
+</table>
 
 ## 開発体制
 
