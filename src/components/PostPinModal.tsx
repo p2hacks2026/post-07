@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Bookmark, Loader2 } from "lucide-react";
 import {
   CameraCaptureView,
@@ -10,9 +10,19 @@ import {
   CustomScrollArea,
   CustomScrollTextarea,
 } from "@/components/CustomScrollArea";
+import { DoubleTapHintOverlay } from "@/components/DoubleTapHintOverlay";
 import { ExclamationPin3DCanvas } from "@/components/ExclamationPin3DCanvas";
+import {
+  PinDetail3DViewer,
+  type PinViewerItem,
+} from "@/components/PinDetail3DViewer";
 import { PostCaptureStage } from "@/components/PostCaptureStage";
 import { DEFAULT_TOPIC_LABEL } from "@/lib/daily-topics";
+import {
+  hasCompletedDoubleTapHint,
+  markDoubleTapHintCompleted,
+  MEMO_DOUBLE_TAP_HINT_KEY_PREFIX,
+} from "@/lib/onboarding";
 import {
   savePinDraft,
   type DraftResumeStep,
@@ -126,11 +136,46 @@ function PostPinFlow({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const hintUserKey = userId ?? draftOwnerKey ?? null;
+  const [isMemoExpanded, setIsMemoExpanded] = useState(false);
+  const [hasMemoHintCompleted, setHasMemoHintCompleted] = useState<boolean>(
+    () =>
+      hasCompletedDoubleTapHint(MEMO_DOUBLE_TAP_HINT_KEY_PREFIX, hintUserKey)
+  );
 
   const activeCoords = coords ?? defaultCenter;
   const effectiveDailyTopic = initialDraft?.dailyTopic?.trim() || dailyTopic;
   const avatarUrl = profile?.icon_url ?? null;
   const userName = profile?.name || "ゲストワーカー";
+
+  const memoPreviewPin = useMemo<PinViewerItem | null>(() => {
+    if (!capturedPhoto) return null;
+    return {
+      id: `memo-preview-${initialDraft?.id ?? "new"}`,
+      image_url: capturedPhoto.previewUrl,
+      thumbnail_url: capturedPhoto.previewUrl,
+      profiles: {
+        id: userId ?? draftOwnerKey ?? "guest",
+        name: userName,
+        icon_url: avatarUrl,
+      },
+    };
+  }, [
+    avatarUrl,
+    capturedPhoto,
+    draftOwnerKey,
+    initialDraft?.id,
+    userId,
+    userName,
+  ]);
+
+  const handleToggleMemoExpanded = useCallback(() => {
+    setIsMemoExpanded((prev) => !prev);
+    if (!hasMemoHintCompleted) {
+      markDoubleTapHintCompleted(MEMO_DOUBLE_TAP_HINT_KEY_PREFIX, hintUserKey);
+      setHasMemoHintCompleted(true);
+    }
+  }, [hasMemoHintCompleted, hintUserKey]);
 
   const revokeOwnedPreviewUrl = () => {
     if (ownedPreviewUrlRef.current) {
@@ -171,6 +216,7 @@ function PostPinFlow({
     revokeOwnedPreviewUrl();
     ownedPreviewUrlRef.current = photo.previewUrl;
     setCapturedPhoto(photo);
+    setIsMemoExpanded(false);
     setErrorMsg(null);
     setStep("animate");
   };
@@ -178,6 +224,7 @@ function PostPinFlow({
   const handleRetake = () => {
     revokeOwnedPreviewUrl();
     setCapturedPhoto(null);
+    setIsMemoExpanded(false);
     setErrorMsg(null);
     setStep("camera");
     fetchCurrentCoords();
@@ -187,6 +234,7 @@ function PostPinFlow({
     revokeOwnedPreviewUrl();
     setCapturedPhoto(null);
     setCaption("");
+    setIsMemoExpanded(false);
     setErrorMsg(null);
     setStep("camera");
     onClose();
@@ -417,20 +465,26 @@ function PostPinFlow({
             </div>
           </div>
 
-          {/* 中央：くるくる回る3D「！」（キーボード表示時に自動で縮む） */}
-          <div className="flex-1 min-h-[116px] flex items-center justify-center my-1 overflow-hidden">
-            <div className="w-full h-full max-h-[250px]">
-              <ExclamationPin3DCanvas
-                imageUrl={capturedPhoto.previewUrl}
-                avatarUrl={avatarUrl}
-                userName={userName}
-                mode="spin"
-                compact={true}
-                interactive={true}
-                className="w-full h-full"
-              />
+          {/* 中央：くるくる回る3D「！」（ダブルタップで展開・折りたたみ、キーボード表示時に自動で縮む） */}
+          <div className="flex-1 min-h-[116px] flex items-center justify-center my-1">
+            <div className="relative w-full h-full max-h-[260px]">
+              {memoPreviewPin && (
+                <PinDetail3DViewer
+                  pin={memoPreviewPin}
+                  isExpanded={isMemoExpanded}
+                  onToggleExpanded={handleToggleMemoExpanded}
+                />
+              )}
+              {!hasMemoHintCompleted && !isMemoExpanded && (
+                <DoubleTapHintOverlay size="sm" />
+              )}
             </div>
           </div>
+
+          {/* 操作ガイド：ダブルタップで展開・折りたたみ */}
+          <p className="pointer-events-none shrink-0 text-center text-[11px] sm:text-xs font-medium tracking-wide text-zinc-500 mb-2">
+            {isMemoExpanded ? "ダブルタップで折りたたみ" : "ダブルタップで展開"}
+          </p>
 
           {errorMsg && (
             <div className="shrink-0 mb-2 px-4 py-2 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700">
@@ -494,6 +548,7 @@ function PostPinFlow({
                 type="button"
                 onClick={() => {
                   setErrorMsg(null);
+                  setIsMemoExpanded(false);
                   setStep("share");
                 }}
                 disabled={isSavingDraft}

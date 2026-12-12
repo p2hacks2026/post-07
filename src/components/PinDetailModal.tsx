@@ -15,12 +15,18 @@ import {
   X,
 } from "lucide-react";
 import { CustomScrollArea } from "@/components/CustomScrollArea";
+import { DoubleTapHintOverlay } from "@/components/DoubleTapHintOverlay";
 import { PinDetail3DViewer } from "@/components/PinDetail3DViewer";
 import {
   PinMemoComposerModal,
   PinMemoListOverlay,
 } from "@/components/PinMemoModals";
 import { getResolvedPinTopic } from "@/lib/daily-topics";
+import {
+  DETAIL_OTHER_DOUBLE_TAP_HINT_KEY_PREFIX,
+  hasCompletedDoubleTapHint,
+  markDoubleTapHintCompleted,
+} from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import type {
   ClusterNodeItem,
@@ -100,6 +106,13 @@ function PinDetailModalContent({
 }: PinDetailModalContentProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [hasDetailOtherHintCompleted, setHasDetailOtherHintCompleted] =
+    useState<boolean>(() =>
+      hasCompletedDoubleTapHint(
+        DETAIL_OTHER_DOUBLE_TAP_HINT_KEY_PREFIX,
+        currentUserId
+      )
+    );
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -126,6 +139,19 @@ function PinDetailModalContent({
   const isOwner = Boolean(
     currentUserId && currentPin.user_id === currentUserId
   );
+  const shouldShowDoubleTapHint =
+    !isOwner && !isExpanded && !hasDetailOtherHintCompleted;
+
+  const handleToggleExpanded = () => {
+    setIsExpanded((prev) => !prev);
+    if (!isOwner && !hasDetailOtherHintCompleted) {
+      markDoubleTapHintCompleted(
+        DETAIL_OTHER_DOUBLE_TAP_HINT_KEY_PREFIX,
+        currentUserId
+      );
+      setHasDetailOtherHintCompleted(true);
+    }
+  };
 
   const isRemote = isRemotePinId(currentPin.id, isSupabaseReady);
   const comments: PinCommentWithProfile[] = isRemote
@@ -470,15 +496,16 @@ function PinDetailModalContent({
           className="relative flex-1 min-h-[190px] w-full flex items-center justify-center mb-1.5"
         >
           <div
-            className="w-full h-full max-h-[395px]"
+            className="relative w-full h-full max-h-[395px]"
             onClick={(e) => e.stopPropagation()}
           >
             <PinDetail3DViewer
               pin={currentPin}
               preloadPins={pins}
               isExpanded={isExpanded}
-              onToggleExpanded={() => setIsExpanded((prev) => !prev)}
+              onToggleExpanded={handleToggleExpanded}
             />
+            {shouldShowDoubleTapHint && <DoubleTapHintOverlay size="md" />}
           </div>
 
           {hasMultiplePins && (
@@ -757,7 +784,7 @@ export function PinDetailModal({
 
   return (
     <PinDetailModalContent
-      key={clusterNode.clusterId}
+      key={`${clusterNode.clusterId}:${currentUserId ?? "guest"}`}
       clusterNode={clusterNode}
       currentUserId={currentUserId}
       currentUserProfile={currentUserProfile}
