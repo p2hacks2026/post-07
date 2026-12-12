@@ -72,11 +72,13 @@ const DEFAULT_LOAD_TEST_SPACING_METERS = Number(
 interface FieldworkAppProps {
   initialGroupId?: string | null;
   initialTopicState?: ActiveTopicState;
+  enableGeolocation?: boolean;
 }
 
 export function FieldworkApp({
   initialGroupId = null,
   initialTopicState,
+  enableGeolocation = true,
 }: FieldworkAppProps) {
   const supabaseReady = isSupabaseConfigured();
   const isProdConfigError = isProductionSupabaseConfigError();
@@ -179,6 +181,7 @@ export function FieldworkApp({
   }, []);
 
   useEffect(() => {
+    if (!enableGeolocation) return;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
 
     const watchId = navigator.geolocation.watchPosition(
@@ -201,7 +204,7 @@ export function FieldworkApp({
     return () => {
       navigator.geolocation.clearWatch(watchId);
     };
-  }, []);
+  }, [enableGeolocation]);
 
   const loadPins = useCallback(
     async (isAuthenticated?: boolean) => {

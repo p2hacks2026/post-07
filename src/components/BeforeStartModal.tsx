@@ -33,9 +33,14 @@ const noopSubscribe = () => () => {};
 interface BeforeStartModalProps {
   /** サーバー側で「未同意かつ未ログイン」と判定された場合のみ true */
   initialVisible: boolean;
+  /** 同意完了（または既同意スキップ）時に呼ばれるコールバック */
+  onComplete?: () => void;
 }
 
-export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
+export function BeforeStartModal({
+  initialVisible,
+  onComplete,
+}: BeforeStartModalProps) {
   const [checked, setChecked] = useState(false);
   const [closed, setClosed] = useState(false);
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -50,10 +55,11 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
 
   // localStorage にだけ同意記録が残っている場合は Cookie を復元する
   useEffect(() => {
-    if (initialVisible && agreedInLocalStorage) {
+    if (initialVisible && agreedInLocalStorage && !isRedirecting) {
       setFlagCookie(NOTICE_AGREED_KEY);
+      onComplete?.();
     }
-  }, [initialVisible, agreedInLocalStorage]);
+  }, [initialVisible, agreedInLocalStorage, isRedirecting, onComplete]);
 
   if (!initialVisible || closed || (agreedInLocalStorage && !isRedirecting)) {
     return null;
@@ -87,6 +93,7 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
     if (!checked || isRedirecting) return;
     markNoticeAgreed();
     setClosed(true);
+    onComplete?.();
   };
 
   return (
