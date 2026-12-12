@@ -9,12 +9,14 @@ import React, {
 } from "react";
 import {
   AlertCircle,
+  Bookmark,
   LocateFixed,
   RefreshCw,
   User,
   UserRound,
   X,
 } from "lucide-react";
+import { DraftListModal } from "@/components/DraftListModal";
 import { FieldworkMap } from "@/components/FieldworkMap";
 import { GroupSettingsPopover } from "@/components/GroupSettingsPopover";
 import { GroupSwitcher } from "@/components/GroupSwitcher";
@@ -52,6 +54,12 @@ import {
   resolveAvatarUrls,
   sanitizeInitialIconUrl,
 } from "@/lib/avatar-storage";
+import {
+  clearPinDraftsForOwner,
+  deletePinDraft,
+  listPinDrafts,
+  type PinDraft,
+} from "@/lib/pin-drafts";
 import type {
   ClusterNodeItem,
   GroupRow,
@@ -165,6 +173,15 @@ export function FieldworkApp({
       : "ログイン処理に失敗しました。時間をおいて再度お試しください。";
   });
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
+  const [isDraftListOpen, setIsDraftListOpen] = useState(false);
+  const [drafts, setDrafts] = useState<PinDraft[]>([]);
+  const [activeDraft, setActiveDraft] = useState<{
+    draft: PinDraft;
+    previewUrl: string;
+  } | null>(null);
+  const activeDraftUrlRef = useRef<string | null>(null);
+  const [draftToast, setDraftToast] = useState<string | null>(null);
+  const draftToastTimerRef = useRef<number | null>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isGroupSettingsOpen, setIsGroupSettingsOpen] = useState(false);
   const [cacheClearToken, setCacheClearToken] = useState(0);
@@ -182,6 +199,8 @@ export function FieldworkApp({
 
   const myGroups = supabaseReady ? dbGroups : demoGroups;
   const isLoggedIn = Boolean(userId);
+  const draftOwnerKey = supabaseReady ? userId : (userId ?? "demo-user-a");
+  const visibleDrafts = draftOwnerKey ? drafts : [];
   const activeGroup =
     activeScope.type === "group"
       ? (myGroups.find((g) => g.id === activeScope.groupId) ?? null)
@@ -783,6 +802,51 @@ export function FieldworkApp({
     return { publicPinCount: publicCount, groupPinCounts: byGroup };
   }, [activePinsSource]);
 
+  const revokeActiveDraftUrl = useCallback(() => {
+    if (activeDraftUrlRef.current) {
+      URL.revokeObjectURL(activeDraftUrlRef.current);
+      activeDraftUrlRef.current = null;
+    }
+  }, []);
+
+  const showDraftToast = useCallback((message: string) => {
+    setDraftToast(message);
+    if (draftToastTimerRef.current !== null) {
+      window.clearTimeout(draftToastTimerRef.current);
+    }
+    draftToastTimerRef.current = window.setTimeout(() => {
+      setDraftToast(null);
+      draftToastTimerRef.current = null;
+    }, 2500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokeActiveDraftUrl();
+      if (draftToastTimerRef.current !== null) {
+        window.clearTimeout(draftToastTimerRef.current);
+        draftToastTimerRef.current = null;
+      }
+    };
+  }, [revokeActiveDraftUrl]);
+
+  useEffect(() => {
+    if (!draftOwnerKey) return;
+    let cancelled = false;
+    void listPinDrafts(draftOwnerKey)
+      .then((items) => {
+        if (!cancelled) {
+          setDrafts(items);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to load pin drafts:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [draftOwnerKey]);
+
   const handleSelectScope = (scope: MapScope) => {
     if (scope.type === "mine" && supabaseReady && !userId) {
       setIsProfileModalOpen(true);
@@ -793,7 +857,17 @@ export function FieldworkApp({
     setActiveClusterNode(null);
   };
 
-  const handlePinCreated = (newPin: PinWithProfile) => {
+  const handlePinCreated = (
+    newPin: PinWithProfile,
+    consumedDraftId?: string | null,
+  ) => {
+    if (consumedDraftId) {
+      setDrafts((prev) => prev.filter((d) => d.id !== consumedDraftId));
+      void deletePinDraft(consumedDraftId).catch((err) =>
+        console.error("Failed to delete consumed draft:", err),
+      );
+    }
+
     if (supabaseReady && !newPin.id.startsWith("local-pin-")) {
       setDbPins((prev) => [newPin, ...prev]);
     } else {
@@ -913,9 +987,18 @@ export function FieldworkApp({
     setActiveClusterNode(null);
     setActiveScope({ type: "public" });
     setIsPostModalOpen(false);
+    setIsDraftListOpen(false);
+    revokeActiveDraftUrl();
+    setActiveDraft(null);
+    setDrafts([]);
+    setDraftToast(null);
+    if (draftToastTimerRef.current !== null) {
+      window.clearTimeout(draftToastTimerRef.current);
+      draftToastTimerRef.current = null;
+    }
     setIsGroupSettingsOpen(false);
     setIsProfileModalOpen(false);
-  }, []);
+  }, [revokeActiveDraftUrl]);
 
   const handleSignOut = async () => {
     if (supabaseReady) {
@@ -932,6 +1015,9 @@ export function FieldworkApp({
   };
 
   const handleAccountDeleted = async () => {
+    if (userId) {
+      await clearPinDraftsForOwner(userId).catch(() => {});
+    }
     resetAuthSessionState();
     if (supabaseReady) {
       await loadPins(false);
@@ -980,7 +1066,38 @@ export function FieldworkApp({
       setIsProfileModalOpen(true);
       return;
     }
+    revokeActiveDraftUrl();
+    setActiveDraft(null);
+    setIsDraftListOpen(false);
     setIsPostModalOpen(true);
+  };
+
+  const handleClosePostModal = () => {
+    setIsPostModalOpen(false);
+    revokeActiveDraftUrl();
+    setActiveDraft(null);
+  };
+
+  const handleResumeDraft = (draft: PinDraft) => {
+    revokeActiveDraftUrl();
+    const previewUrl = URL.createObjectURL(draft.origBlob);
+    activeDraftUrlRef.current = previewUrl;
+    setActiveDraft({ draft, previewUrl });
+    setIsDraftListOpen(false);
+    setIsPostModalOpen(true);
+  };
+
+  const handleDraftSaved = (savedDraft: PinDraft) => {
+    setDrafts((prev) => [
+      savedDraft,
+      ...prev.filter((d) => d.id !== savedDraft.id),
+    ]);
+    showDraftToast("下書きに保存しました");
+  };
+
+  const handleDeleteDraft = async (draftId: string) => {
+    await deletePinDraft(draftId);
+    setDrafts((prev) => prev.filter((d) => d.id !== draftId));
   };
 
   if (isProdConfigError) {
@@ -1018,16 +1135,30 @@ export function FieldworkApp({
           isGroupSettingsVisible ? "z-40" : "z-20"
         } pointer-events-none px-4 pt-4 sm:pt-5 flex items-start justify-between gap-3`}
       >
-        <div
-          className="pointer-events-auto min-w-[164px] max-w-[calc(100%-4.75rem)] bg-white/95 backdrop-blur-sm px-5 py-2.5 rounded-[28px] shadow-[0_4px_14px_rgba(0,0,0,0.10)] border border-black/[0.04]"
-          title={`${dailyTopicLabel}：${dailyTopic}`}
-        >
-          <p className="text-[10px] sm:text-[11px] font-bold text-brand-orange leading-tight">
-            {dailyTopicLabel}
-          </p>
-          <h1 className="mt-0.5 text-[15px] sm:text-base font-bold text-zinc-900 leading-snug break-words">
-            {dailyTopic}
-          </h1>
+        <div className="pointer-events-none max-w-[calc(100%-4.75rem)] flex flex-col items-start gap-2">
+          <div
+            className="pointer-events-auto min-w-[164px] max-w-full bg-white/95 backdrop-blur-sm px-5 py-2.5 rounded-[28px] shadow-[0_4px_14px_rgba(0,0,0,0.10)] border border-black/[0.04]"
+            title={`${dailyTopicLabel}：${dailyTopic}`}
+          >
+            <p className="text-[10px] sm:text-[11px] font-bold text-brand-orange leading-tight">
+              {dailyTopicLabel}
+            </p>
+            <h1 className="mt-0.5 text-[15px] sm:text-base font-bold text-zinc-900 leading-snug break-words">
+              {dailyTopic}
+            </h1>
+          </div>
+
+          {visibleDrafts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsDraftListOpen(true)}
+              className="pointer-events-auto inline-flex items-center rounded-full bg-white/95 backdrop-blur-sm px-4 py-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.12)] border border-black/[0.04] text-xs sm:text-[13px] font-bold text-brand-orange leading-tight transition hover:scale-[1.02] hover:bg-white active:scale-95"
+              aria-label={`保存した下書きを開く（${visibleDrafts.length}件）`}
+              title={`下書き（${visibleDrafts.length}件）`}
+            >
+              下書きが{visibleDrafts.length}件残っています
+            </button>
+          )}
         </div>
 
         <div className="pointer-events-auto shrink-0 flex flex-col items-center gap-3">
@@ -1126,6 +1257,25 @@ export function FieldworkApp({
         </div>
       )}
 
+      {draftToast && (
+        <div
+          className={`fixed ${
+            visibleDrafts.length > 0
+              ? "top-[132px] sm:top-[142px]"
+              : "top-[92px] sm:top-[100px]"
+          } inset-x-4 z-30 flex justify-center pointer-events-none`}
+        >
+          <div
+            role="status"
+            aria-live="polite"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-zinc-900/90 text-white text-xs font-bold shadow-lg backdrop-blur-sm animate-room-card-pop"
+          >
+            <Bookmark className="w-3.5 h-3.5 text-brand-yellow shrink-0" />
+            <span>{draftToast}</span>
+          </div>
+        </div>
+      )}
+
       <GroupSwitcher
         groups={myGroups}
         activeScope={activeScope}
@@ -1142,48 +1292,50 @@ export function FieldworkApp({
         onRequireAuth={() => setIsProfileModalOpen(true)}
       />
 
-      {isAwayFromLocation && (
+      <div className="fixed bottom-6 right-5 z-30 flex flex-col items-center gap-3.5 pointer-events-none">
+        {isAwayFromLocation && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsFollowingUser(true);
+              setRecenterRequestId((prev) => prev + 1);
+              if (typeof navigator !== "undefined" && navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                  (pos) => {
+                    setUserLocation({
+                      lat: pos.coords.latitude,
+                      lng: pos.coords.longitude,
+                    });
+                  },
+                  () => {},
+                  { enableHighAccuracy: true, timeout: 8000 },
+                );
+              }
+            }}
+            className="pointer-events-auto flex items-center justify-center w-11 h-11 rounded-full shadow-[0_4px_12px_rgba(0,0,0,0.12)] border border-black/[0.06] backdrop-blur-sm active:scale-95 transition bg-white/95 text-zinc-700 hover:bg-white"
+            title="現在地へ移動・追従"
+            aria-label="現在地へ移動・追従"
+          >
+            <LocateFixed className="w-5 h-5" />
+          </button>
+        )}
+
         <button
           type="button"
-          onClick={() => {
-            setIsFollowingUser(true);
-            setRecenterRequestId((prev) => prev + 1);
-            if (typeof navigator !== "undefined" && navigator.geolocation) {
-              navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                  setUserLocation({
-                    lat: pos.coords.latitude,
-                    lng: pos.coords.longitude,
-                  });
-                },
-                () => {},
-                { enableHighAccuracy: true, timeout: 8000 },
-              );
-            }
-          }}
-          className="fixed bottom-[102px] sm:bottom-[106px] right-[30px] sm:right-[32px] z-30 flex items-center justify-center w-11 h-11 rounded-full shadow-[0_4px_12px_rgba(0,0,0,0.12)] border border-black/[0.06] backdrop-blur-sm active:scale-95 transition bg-white/95 text-zinc-700 hover:bg-white"
-          title="現在地へ移動・追従"
-          aria-label="現在地へ移動・追従"
+          onClick={handleOpenPostModal}
+          className="pointer-events-auto relative w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-brand-orange shadow-[0_4px_14px_rgba(0,0,0,0.14)] text-brand-orange flex items-center justify-center transition hover:scale-105 active:scale-95"
+          aria-label="新しい気づきを撮影して投稿"
+          title="気づきを撮影"
         >
-          <LocateFixed className="w-5 h-5" />
+          <CaptureExclamationIcon className="w-7 h-10 sm:w-8 sm:h-11" />
+          <span
+            className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border-[1.5px] border-brand-orange text-brand-orange flex items-center justify-center shadow-xs"
+            aria-hidden="true"
+          >
+            <CapturePlusIcon className="w-3.5 h-3.5" />
+          </span>
         </button>
-      )}
-
-      <button
-        type="button"
-        onClick={handleOpenPostModal}
-        className="fixed bottom-6 right-5 z-30 w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full bg-white border-[2.5px] border-brand-orange shadow-[0_4px_14px_rgba(0,0,0,0.14)] text-brand-orange flex items-center justify-center transition hover:scale-105 active:scale-95"
-        aria-label="新しい気づきを撮影して投稿"
-        title="気づきを撮影"
-      >
-        <CaptureExclamationIcon className="w-7 h-10 sm:w-8 sm:h-11" />
-        <span
-          className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border-[1.5px] border-brand-orange text-brand-orange flex items-center justify-center shadow-xs"
-          aria-hidden="true"
-        >
-          <CapturePlusIcon className="w-3.5 h-3.5" />
-        </span>
-      </button>
+      </div>
 
       <ProfileModal
         isOpen={isProfileModalOpen}
@@ -1198,8 +1350,9 @@ export function FieldworkApp({
 
       <PostPinModal
         isOpen={isPostModalOpen}
-        onClose={() => setIsPostModalOpen(false)}
+        onClose={handleClosePostModal}
         userId={userId}
+        draftOwnerKey={draftOwnerKey}
         profile={profile}
         dailyTopic={dailyTopic}
         dailyTopicLabel={dailyTopicLabel}
@@ -1207,7 +1360,20 @@ export function FieldworkApp({
         defaultCenter={userLocation ?? mapCenter}
         myGroups={myGroups}
         activeScope={activeScope}
+        initialDraft={activeDraft?.draft ?? null}
+        initialDraftPreviewUrl={activeDraft?.previewUrl ?? null}
+        onDraftSaved={handleDraftSaved}
         onPinCreated={handlePinCreated}
+      />
+
+      <DraftListModal
+        isOpen={isDraftListOpen}
+        drafts={visibleDrafts}
+        groupNameById={groupNameById}
+        onClose={() => setIsDraftListOpen(false)}
+        onSelectDraft={handleResumeDraft}
+        onDeleteDraft={handleDeleteDraft}
+        onNewPost={handleOpenPostModal}
       />
 
       <PinDetailModal
