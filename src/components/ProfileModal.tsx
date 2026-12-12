@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Camera,
   Loader2,
@@ -432,6 +433,15 @@ function ProfileModalBody({
               )}
             </form>
           )}
+
+          <div className="pt-3 border-t border-zinc-100 text-center">
+            <Link
+              href="/privacy"
+              className="text-xs font-medium text-zinc-500 underline underline-offset-2 hover:text-brand-orange transition"
+            >
+              プライバシーポリシー
+            </Link>
+          </div>
         </div>
       </div>
     </div>
