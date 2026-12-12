@@ -23,11 +23,16 @@ const hasSeenOnboardingInLocalStorage = () =>
 interface OnboardingScreenProps {
   /** サーバー側で Cookie を見て「未表示」と判定された場合のみ true */
   initialVisible: boolean;
+  /** アニメーション完了（または既視聴スキップ）時に呼ばれるコールバック */
+  onFinish?: () => void;
 }
 
 const noopSubscribe = () => () => {};
 
-export function OnboardingScreen({ initialVisible }: OnboardingScreenProps) {
+export function OnboardingScreen({
+  initialVisible,
+  onFinish,
+}: OnboardingScreenProps) {
   const [leaving, setLeaving] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
@@ -47,20 +52,24 @@ export function OnboardingScreen({ initialVisible }: OnboardingScreenProps) {
     // 表示した時点で Cookie に記録（途中でリロードされても次回は表示しない）
     // localStorage にだけ記録が残っていた場合も、ここで Cookie を復元する
     setSeenCookie();
-    if (seenInLocalStorage) return;
+    if (seenInLocalStorage) {
+      onFinish?.();
+      return;
+    }
 
     const leaveTimer = window.setTimeout(() => setLeaving(true), DISPLAY_MS);
     return () => window.clearTimeout(leaveTimer);
-  }, [initialVisible, seenInLocalStorage]);
+  }, [initialVisible, seenInLocalStorage, onFinish]);
 
   useEffect(() => {
     if (!leaving) return;
     const doneTimer = window.setTimeout(() => {
       setSeenLocalStorage();
       setDismissed(true);
+      onFinish?.();
     }, FADE_OUT_MS);
     return () => window.clearTimeout(doneTimer);
-  }, [leaving]);
+  }, [leaving, onFinish]);
 
   // タップでスキップ
   const handleSkip = useCallback(() => setLeaving(true), []);
