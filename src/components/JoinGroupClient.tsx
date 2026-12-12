@@ -16,9 +16,11 @@ import {
 import { DEMO_GROUP_INVITES, DEMO_GROUPS } from "@/lib/demo-pins";
 import {
   formatInviteExpiry,
+  isInviteActive,
   isValidInviteToken,
   normalizeInviteTokenInput,
 } from "@/lib/group-utils";
+
 import {
   createClient,
   isProductionSupabaseConfigError,
@@ -67,12 +69,9 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
     const loadPreview = async () => {
       if (!supabaseReady) {
         const matchedInvite = DEMO_GROUP_INVITES.find(
-          (inv) =>
-            inv.token === token &&
-            !inv.revoked_at &&
-            new Date(inv.expires_at).getTime() > Date.now() &&
-            (inv.max_uses === null || inv.use_count < inv.max_uses),
+          (inv) => inv.token === token && isInviteActive(inv),
         );
+
         const matchedGroup = matchedInvite
           ? DEMO_GROUPS.find((g) => g.id === matchedInvite.group_id)
           : null;

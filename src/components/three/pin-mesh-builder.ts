@@ -2,7 +2,17 @@ import * as maplibregl from "maplibre-gl";
 import * as THREE from "three";
 import { BRAND_COLORS } from "@/lib/theme-colors";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
+import {
+  PIN_BOX_DEPTH,
+  PIN_BOX_WIDTH,
+  PIN_U0,
+  PIN_U1,
+  PIN_U2,
+  PIN_U3,
+  createPanelGeometry,
+} from "./pin-geometry";
 import type { CachedPinImage, PinTextureManager } from "./pin-textures";
+
 
 export const PIN_AVATAR_Y = 0.86;
 export const PIN_AVATAR_RADIUS = 0.5;
@@ -68,34 +78,6 @@ export interface PinAnimationState {
   baseMercator: maplibregl.MercatorCoordinate;
 }
 
-function createPanelGeometry(
-  width: number,
-  height: number,
-  uStart: number,
-  uEnd: number,
-  fixedV?: number
-): THREE.PlaneGeometry {
-  const geom = new THREE.PlaneGeometry(width, height);
-  const uvAttr = geom.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < uvAttr.count; i++) {
-    const originalU = uvAttr.getX(i);
-    uvAttr.setX(i, uStart + originalU * (uEnd - uStart));
-    if (fixedV !== undefined) {
-      uvAttr.setY(i, fixedV);
-    }
-  }
-  uvAttr.needsUpdate = true;
-  return geom;
-}
-
-const PIN_BOX_WIDTH = 1.0;
-const PIN_BOX_DEPTH = 1.0;
-const PIN_PERIMETER = 2 * (PIN_BOX_WIDTH + PIN_BOX_DEPTH);
-const PIN_U0 = 0;
-const PIN_U1 = PIN_BOX_DEPTH / PIN_PERIMETER;
-const PIN_U2 = (PIN_BOX_DEPTH + PIN_BOX_WIDTH) / PIN_PERIMETER;
-const PIN_U3 = (2 * PIN_BOX_DEPTH + PIN_BOX_WIDTH) / PIN_PERIMETER;
-
 interface SharedPinResources {
   sphereGeo: THREE.SphereGeometry;
   leftPanelGeo: THREE.PlaneGeometry;
@@ -105,6 +87,7 @@ interface SharedPinResources {
   bottomCapGeo: THREE.PlaneGeometry;
   clusterTopCapGeo: THREE.PlaneGeometry;
 }
+
 
 let cachedSharedPinResources: SharedPinResources | null = null;
 

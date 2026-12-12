@@ -2,6 +2,12 @@
 
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
+import {
+  addViewerLights,
+  createFoldableExclamationBox,
+  disposeObjectTree,
+  easeInOutCubic,
+} from "@/components/three/pin-geometry";
 import { PinTextureManager } from "@/components/three/pin-textures";
 import type { PinWithProfile } from "@/types/database";
 
@@ -30,50 +36,8 @@ const TAP_MAX_DURATION_MS = 300;
 const UNFOLD_DURATION_SEC = 0.52;
 const UNFOLD_STAGGER_SEC = 0.1;
 
-function createPanelGeometry(
-  width: number,
-  height: number,
-  uStart: number,
-  uEnd: number,
-  fixedV?: number
-): THREE.PlaneGeometry {
-  const geom = new THREE.PlaneGeometry(width, height);
-  const uvAttr = geom.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < uvAttr.count; i++) {
-    const originalU = uvAttr.getX(i);
-    uvAttr.setX(i, uStart + originalU * (uEnd - uStart));
-    if (fixedV !== undefined) {
-      uvAttr.setY(i, fixedV);
-    }
-  }
-  uvAttr.needsUpdate = true;
-  return geom;
-}
-
-function disposeObjectTree(root: THREE.Object3D): void {
-  const disposedGeometries = new Set<THREE.BufferGeometry>();
-  const disposedMaterials = new Set<THREE.Material>();
-
-  root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
-      if (!disposedGeometries.has(obj.geometry)) {
-        disposedGeometries.add(obj.geometry);
-        obj.geometry.dispose();
-      }
-      const materials = Array.isArray(obj.material)
-        ? obj.material
-        : [obj.material];
-      for (const m of materials) {
-        if (!disposedMaterials.has(m)) {
-          disposedMaterials.add(m);
-          m.dispose();
-        }
-      }
-    }
-  });
-}
-
 function computeUnfoldedSize(imgAspect: number): {
+
   width: number;
   height: number;
 } {
@@ -141,12 +105,8 @@ export function PinDetail3DViewer({
     renderer.domElement.style.background = "transparent";
 
     // ライティング
-    scene.add(new THREE.AmbientLight(0xffffff, 1.95));
-    const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.35);
-    dirLight1.position.set(4, 8, 6);
-    const dirLight2 = new THREE.DirectionalLight(0xe0e7ff, 0.7);
-    dirLight2.position.set(-5, 4, -4);
-    scene.add(dirLight1, dirLight2);
+    addViewerLights(scene);
+
 
     const textureManager = new PinTextureManager(() => {
       // アバター読み込み完了時は次フレームで自動描画される
@@ -280,75 +240,24 @@ export function PinDetail3DViewer({
     boxBodyGroup.position.set(0, 3.35, 0);
     pivotGroup.add(boxBodyGroup);
 
-    const boxWidth = 1.0;
-    const boxHeight = 3.5;
-    const boxDepth = 1.0;
-    const perimeter = 2 * (boxWidth + boxDepth);
-    const u0 = 0;
-    const u1 = boxDepth / perimeter;
-    const u2 = (boxDepth + boxWidth) / perimeter;
-    const u3 = (2 * boxDepth + boxWidth) / perimeter;
-
     const panelMaterial = new THREE.MeshBasicMaterial({
       map: photoTexture,
       side: THREE.DoubleSide,
     });
 
-    const foldGroup = new THREE.Group();
+    const {
+      foldGroup,
+      leftHinge,
+      rightHinge,
+      backHinge,
+      topCap,
+      bottomCap,
+      boxWidth,
+      boxHeight,
+      boxDepth,
+    } = createFoldableExclamationBox(panelMaterial);
     boxBodyGroup.add(foldGroup);
 
-    const frontPanel = new THREE.Mesh(
-      createPanelGeometry(boxWidth, boxHeight, u1, u2),
-      panelMaterial
-    );
-    frontPanel.position.z = boxDepth / 2;
-    foldGroup.add(frontPanel);
-
-    const leftHinge = new THREE.Group();
-    leftHinge.position.x = -boxWidth / 2;
-    const leftPanel = new THREE.Mesh(
-      createPanelGeometry(boxDepth, boxHeight, u0, u1),
-      panelMaterial
-    );
-    leftPanel.position.x = -boxDepth / 2;
-    leftHinge.add(leftPanel);
-    frontPanel.add(leftHinge);
-
-    const rightHinge = new THREE.Group();
-    rightHinge.position.x = boxWidth / 2;
-    const rightPanel = new THREE.Mesh(
-      createPanelGeometry(boxDepth, boxHeight, u2, u3),
-      panelMaterial
-    );
-    rightPanel.position.x = boxDepth / 2;
-    rightHinge.add(rightPanel);
-    frontPanel.add(rightHinge);
-
-    const backHinge = new THREE.Group();
-    backHinge.position.x = boxDepth;
-    const backPanel = new THREE.Mesh(
-      createPanelGeometry(boxWidth, boxHeight, u3, 1),
-      panelMaterial
-    );
-    backPanel.position.x = boxWidth / 2;
-    backHinge.add(backPanel);
-    rightHinge.add(backHinge);
-
-    const topCap = new THREE.Mesh(
-      createPanelGeometry(boxWidth, boxDepth, u1, u2, 1),
-      panelMaterial
-    );
-    topCap.position.y = boxHeight / 2;
-    topCap.rotation.x = -Math.PI / 2;
-    foldGroup.add(topCap);
-
-    const bottomCap = new THREE.Mesh(
-      createPanelGeometry(boxWidth, boxDepth, u1, u2, 0),
-      panelMaterial
-    );
-    bottomCap.position.y = -boxHeight / 2;
-    bottomCap.rotation.x = Math.PI / 2;
-    foldGroup.add(bottomCap);
 
     const getCameraZ = (aspect: number, expanded: boolean) => {
       const safeAspect = Math.max(aspect, 0.4);
@@ -484,10 +393,8 @@ export function PinDetail3DViewer({
     });
     resizeObserver.observe(container);
 
-    const easeInOutCubic = (t: number) =>
-      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-
     let lastFrameTime = performance.now();
+
     let rafId = 0;
 
     const renderFrame = (now: number, dtSec: number) => {
