@@ -35,7 +35,7 @@ function resolveMetadataBase(): URL {
   return new URL(DEFAULT_SITE_URL);
 }
 
-const SITE_TITLE = "ROUTE | 誰かの「！」があなたの「！」に";
+const SITE_TITLE = "ROUTE | 誰かの！があなたの！に";
 const SITE_DESCRIPTION =
   "ひとりの発見が、みんなの気づきに。毎日同じ道で見逃している小さな「！」を、友達の写真と一言で3Dの地図上に立ち上げて共有できるWebアプリ「ROUTE」。ログインなしでも公開マップを覗けます。";
 
