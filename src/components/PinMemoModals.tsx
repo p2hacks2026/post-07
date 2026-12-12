@@ -166,7 +166,7 @@ export function PinMemoComposerModal({
                   type="button"
                   onClick={() => void handleDelete()}
                   disabled={isBusy}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-50 transition"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-[#168a3b] bg-[#e2f0e7] hover:bg-[#d2e8da] active:scale-95 disabled:opacity-50 transition"
                 >
                   {isDeleting ? (
                     <>
