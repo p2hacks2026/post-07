@@ -87,6 +87,12 @@
             "description": "ピンの説明文です（最大1000文字）。",
             "maxLength": 1000
           },
+          "topic": {
+            "type": ["string", "null"],
+            "title": "お題（任意）",
+            "description": "この投稿に紐づくお題テキストです（最大200文字）。",
+            "maxLength": 200
+          },
           "tags": {
             "type": "array",
             "title": "タグ一覧（任意）",

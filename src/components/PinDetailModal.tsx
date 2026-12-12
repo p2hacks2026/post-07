@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { CustomScrollArea } from "@/components/CustomScrollArea";
 import { PinDetail3DViewer } from "@/components/PinDetail3DViewer";
-import { getDailyTopic } from "@/lib/daily-topics";
+import { getResolvedPinTopic } from "@/lib/daily-topics";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 
 interface PinDetailModalProps {
@@ -30,14 +30,6 @@ function formatPinDate(iso: string): string {
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}/${m}/${d}`;
-}
-
-function getTopicForPin(createdAt: string): string {
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime())) {
-    return getDailyTopic();
-  }
-  return getDailyTopic(date);
 }
 
 interface PinDetailModalContentProps {
@@ -80,7 +72,7 @@ function PinDetailModalContent({
     currentUserId && currentPin.user_id === currentUserId
   );
 
-  const pinTopic = getTopicForPin(currentPin.created_at);
+  const pinTopic = getResolvedPinTopic(currentPin);
   const authorName = currentPin.profiles?.name || "フィールドワーカー";
   const formattedDate = formatPinDate(currentPin.created_at);
 

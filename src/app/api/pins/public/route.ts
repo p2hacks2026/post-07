@@ -4,7 +4,6 @@ import {
   extractAvatarPath,
   isAllowedGoogleAvatarUrl,
 } from "@/lib/avatar-storage";
-import { getActiveSpecialTopic } from "@/lib/daily-topics";
 import {
   PIN_IMAGES_BUCKET,
   extractPinImagePath,
@@ -25,23 +24,11 @@ export async function GET() {
 
   try {
     const admin = createAdminSupabaseClient();
-    const activeSpecial = getActiveSpecialTopic();
-    const filterSchedule = activeSpecial?.filterPinsToPeriod
-      ? activeSpecial
-      : null;
 
-    let query = admin
+    const { data, error } = await admin
       .from("pins")
       .select("*, profiles(id, name, icon_url)")
-      .eq("is_public", true);
-
-    if (filterSchedule) {
-      query = query
-        .gte("created_at", filterSchedule.startAt)
-        .lt("created_at", filterSchedule.endAt);
-    }
-
-    const { data, error } = await query
+      .eq("is_public", true)
       .order("created_at", { ascending: false })
       .limit(500);
 
@@ -121,6 +108,7 @@ export async function GET() {
 
       return {
         ...row,
+        topic: row.topic ?? null,
         image_path: imagePath,
         thumbnail_path: thumbnailPath,
         image_url: resolvedImage,

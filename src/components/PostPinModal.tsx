@@ -128,6 +128,7 @@ function PostPinFlow({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const activeCoords = coords ?? defaultCenter;
+  const effectiveDailyTopic = initialDraft?.dailyTopic?.trim() || dailyTopic;
   const avatarUrl = profile?.icon_url ?? null;
   const userName = profile?.name || "ゲストワーカー";
 
@@ -215,7 +216,7 @@ function PostPinFlow({
         isPublic,
         selectedGroupIds,
         lastStep: currentStep,
-        dailyTopic,
+        dailyTopic: effectiveDailyTopic,
         createdAt: initialDraft?.createdAt,
       });
       onDraftSaved?.(saved);
@@ -261,6 +262,7 @@ function PostPinFlow({
           latitude: activeCoords.lat,
           longitude: activeCoords.lng,
           caption: trimmedCaption || null,
+          topic: effectiveDailyTopic,
           tags: [],
           created_at: new Date().toISOString(),
           profiles: {
@@ -314,6 +316,7 @@ function PostPinFlow({
           p_tags: [],
           p_is_public: isPublic,
           p_group_ids: selectedGroupIds,
+          p_topic: effectiveDailyTopic,
         }
       );
 
@@ -329,6 +332,7 @@ function PostPinFlow({
       ]);
       const createdPin: PinWithProfile = {
         ...inserted,
+        topic: inserted.topic ?? effectiveDailyTopic,
         image_path: origPath,
         thumbnail_path: thumbPath,
         image_url:
@@ -373,7 +377,7 @@ function PostPinFlow({
         imageUrl={capturedPhoto.previewUrl}
         avatarUrl={avatarUrl}
         userName={userName}
-        dailyTopic={dailyTopic}
+        dailyTopic={effectiveDailyTopic}
         dailyTopicLabel={dailyTopicLabel}
         onRetake={handleRetake}
         onProceedToMemo={() => setStep("memo")}
@@ -408,7 +412,7 @@ function PostPinFlow({
                 {dailyTopicLabel}
               </p>
               <p className="text-sm sm:text-base font-extrabold leading-snug truncate">
-                {dailyTopic}
+                {effectiveDailyTopic}
               </p>
             </div>
           </div>
@@ -549,7 +553,7 @@ function PostPinFlow({
                 {dailyTopicLabel}
               </p>
               <p className="text-xs font-extrabold leading-snug truncate">
-                {dailyTopic}
+                {effectiveDailyTopic}
               </p>
             </div>
 

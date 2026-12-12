@@ -71,6 +71,7 @@ export type PinRow = {
   latitude: number;
   longitude: number;
   caption: string | null;
+  topic: string | null;
   tags: string[];
   created_at: string;
 };
@@ -223,6 +224,7 @@ export type Database = {
           latitude: number;
           longitude: number;
           caption?: string | null;
+          topic?: string | null;
           tags?: string[];
           created_at?: string;
         };
@@ -236,6 +238,7 @@ export type Database = {
           latitude?: number;
           longitude?: number;
           caption?: string | null;
+          topic?: string | null;
           tags?: string[];
           created_at?: string;
         };
@@ -340,6 +343,7 @@ export type Database = {
           p_tags?: string[];
           p_is_public?: boolean;
           p_group_ids?: string[];
+          p_topic?: string | null;
         };
         Returns: PinRow;
       };

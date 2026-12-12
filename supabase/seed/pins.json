@@ -2,131 +2,184 @@
   "$schema": "./pins.schema.json",
   "authors": [
     {
-      "key": "sota",
-      "name": "Sota (A班)",
-      "avatar": "images/IMG_0049.JPG"
+      "key": "kokoyu",
+      "name": "kokoyu",
+      "avatar": "public/dummy-pins/kokoyu_icon.webp"
     },
     {
-      "key": "ren",
-      "name": "Ren (A班)",
-      "avatar": "images/IMG_0050.JPG"
-    },
-    {
-      "key": "taiga",
-      "name": "Taiga (B班)",
-      "avatar": "images/IMG_0051.JPG"
-    },
-    {
-      "key": "riku",
-      "name": "Riku (B班)",
-      "avatar": "images/IMG_0052.JPG"
-    },
-    {
-      "key": "kaede",
-      "name": "Kaede (B班)",
-      "avatar": "images/IMG_0053.JPG"
+      "key": "takaken",
+      "name": "takaken",
+      "avatar": "public/dummy-pins/takaken_icon.webp"
     }
   ],
   "pins": [
     {
-      "key": "pin-01",
-      "authorKey": "sota",
-      "image": "images/S__87941160.jpg",
-      "latitude": 41.8414,
-      "longitude": 140.7666,
-      "caption": "キャベツともやし、青ネギがたっぷり乗ったコク深い一杯。もみじおろしを溶かすと後味さっぱり。",
-      "tags": ["函館グルメ", "ラーメン", "こってり"],
-      "isPublic": true
+      "key": "kokoyu-01",
+      "authorKey": "kokoyu",
+      "image": "public/dummy-pins/kokoyu01.jpg",
+      "latitude": 41.841335,
+      "longitude": 140.767577,
+      "caption": "講堂での気づきメモ（kokoyu 1）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T10:00:00+09:00"
     },
     {
-      "key": "pin-02",
-      "authorKey": "sota",
-      "image": "images/S__87941163.jpg",
-      "latitude": 41.8152,
-      "longitude": 140.7535,
-      "caption": "山岡家の濃厚スープに海苔・ほうれん草・チャーシューが相性抜群。クセになる味わい。",
-      "tags": ["函館グルメ", "ラーメン", "山岡家"],
-      "isPublic": true
+      "key": "kokoyu-02",
+      "authorKey": "kokoyu",
+      "image": "public/dummy-pins/kokoyu02.jpg",
+      "latitude": 41.841395,
+      "longitude": 140.767525,
+      "caption": "講堂での気づきメモ（kokoyu 2）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T10:15:00+09:00"
     },
     {
-      "key": "pin-03",
-      "authorKey": "sota",
-      "image": "images/S__87941165.jpg",
-      "latitude": 41.7648,
-      "longitude": 140.7186,
-      "caption": "濃厚クリームに明太子・大葉・刻み海苔・かつお節がたっぷり乗った和風パスタ。香りまで最高。",
-      "tags": ["函館グルメ", "パスタ", "明太子"],
-      "isPublic": true
+      "key": "kokoyu-03",
+      "authorKey": "kokoyu",
+      "image": "public/dummy-pins/kokoyu03.jpg",
+      "latitude": 41.841405,
+      "longitude": 140.767630,
+      "caption": "講堂での気づきメモ（kokoyu 3）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T10:30:00+09:00"
     },
     {
-      "key": "pin-04",
-      "authorKey": "ren",
-      "image": "images/S__87941166.jpg",
-      "latitude": 41.7908,
-      "longitude": 140.7522,
-      "caption": "海苔3枚とほうれん草、大きな巻きチャーシューが嬉しい濃厚豚骨醤油。太麺にスープがよく絡む。",
-      "tags": ["函館グルメ", "ラーメン", "豚骨醤油"],
-      "isPublic": true
+      "key": "kokoyu-04",
+      "authorKey": "kokoyu",
+      "image": "public/dummy-pins/kokoyu04.jpg",
+      "latitude": 41.841345,
+      "longitude": 140.767475,
+      "caption": "講堂での気づきメモ（kokoyu 4）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T10:45:00+09:00"
     },
     {
-      "key": "pin-05",
-      "authorKey": "ren",
-      "image": "images/S__87941173.jpg",
-      "latitude": 41.7815,
-      "longitude": 140.7892,
-      "caption": "一文字のピリ辛で旨味たっぷりの濃厚スープに厚切りチャーシューが主役。煮卵とねぎも美味しい。",
-      "tags": ["函館グルメ", "ラーメン", "辛味噌"],
-      "isPublic": true
+      "key": "kokoyu-05",
+      "authorKey": "kokoyu",
+      "image": "public/dummy-pins/kokoyu05.jpg",
+      "latitude": 41.841350,
+      "longitude": 140.767680,
+      "caption": "講堂での気づきメモ（kokoyu 5）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T11:00:00+09:00"
     },
     {
-      "key": "pin-06",
-      "authorKey": "ren",
-      "image": "images/S__87941174.jpg",
-      "latitude": 41.8296,
-      "longitude": 140.7503,
-      "caption": "香ばしい焦がしネギと背脂の甘みが広がる一杯。丼の半分を占める大きなチャーシューも食べ応え抜群。",
-      "tags": ["函館グルメ", "ラーメン", "焦がしネギ"],
-      "isPublic": true
+      "key": "kokoyu-06",
+      "authorKey": "kokoyu",
+      "image": "public/dummy-pins/kokoyu06.jpg",
+      "latitude": 41.841280,
+      "longitude": 140.767515,
+      "caption": "講堂での気づきメモ（kokoyu 6）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T11:15:00+09:00"
     },
     {
-      "key": "pin-07",
-      "authorKey": "taiga",
-      "image": "images/S__87941176.jpg",
-      "latitude": 41.7872,
-      "longitude": 140.7698,
-      "caption": "らーめん大濱のまろやかでクリーミーな白濁スープ。なるととキクラゲ、やわらかいチャーシューが絶品。",
-      "tags": ["函館グルメ", "ラーメン", "まろやか"],
-      "isPublic": true
+      "key": "kokoyu-07",
+      "authorKey": "kokoyu",
+      "image": "public/dummy-pins/kokoyu07.jpg",
+      "latitude": 41.841275,
+      "longitude": 140.767635,
+      "caption": "講堂での気づきメモ（kokoyu 7）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T11:30:00+09:00"
     },
     {
-      "key": "pin-08",
-      "authorKey": "taiga",
-      "image": "images/S__87941177.jpg",
-      "latitude": 41.7726,
-      "longitude": 140.7288,
-      "caption": "透き通る黄金スープが美しい王道の函館塩ラーメン。スープを吸ったお麩と細麺、半熟卵の相性が抜群。",
-      "tags": ["函館グルメ", "ラーメン", "塩ラーメン"],
-      "isPublic": true
+      "key": "kokoyu-08",
+      "authorKey": "kokoyu",
+      "image": "public/dummy-pins/kokoyu08.jpg",
+      "latitude": 41.841435,
+      "longitude": 140.767575,
+      "caption": "講堂での気づきメモ（kokoyu 8）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T11:45:00+09:00"
     },
     {
-      "key": "pin-09",
-      "authorKey": "riku",
-      "image": "images/S__87941179.jpg",
-      "latitude": 41.8185,
-      "longitude": 140.7358,
-      "caption": "シャキシャキの白髪ネギと大きな海苔が映える濃厚スープ。友達と別々の味を食べ比べ。",
-      "tags": ["函館グルメ", "ラーメン", "食べ比べ"],
-      "isPublic": true
+      "key": "kokoyu-09",
+      "authorKey": "kokoyu",
+      "image": "public/dummy-pins/kokoyu09.jpg",
+      "latitude": 41.841235,
+      "longitude": 140.767575,
+      "caption": "講堂での気づきメモ（kokoyu 9）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T12:00:00+09:00"
     },
     {
-      "key": "pin-10",
-      "authorKey": "kaede",
-      "image": "images/S__87941180.jpg",
-      "latitude": 41.8118,
-      "longitude": 140.7745,
-      "caption": "豚しゃぶ・なす・わかめ・青ねぎ・天かすを贅沢に乗せた丸亀製麺のぶっかけうどん。さっぱりしつつ満腹。",
-      "tags": ["函館グルメ", "うどん", "ランチ"],
-      "isPublic": true
+      "key": "takaken-01",
+      "authorKey": "takaken",
+      "image": "public/dummy-pins/takaken01.jpg",
+      "latitude": 41.841375,
+      "longitude": 140.767580,
+      "caption": "講堂での気づきメモ（takaken 1）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T12:15:00+09:00"
+    },
+    {
+      "key": "takaken-02",
+      "authorKey": "takaken",
+      "image": "public/dummy-pins/takaken02.jpg",
+      "latitude": 41.841305,
+      "longitude": 140.767565,
+      "caption": "講堂での気づきメモ（takaken 2）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T12:30:00+09:00"
+    },
+    {
+      "key": "takaken-03",
+      "authorKey": "takaken",
+      "image": "public/dummy-pins/takaken03.jpg",
+      "latitude": 41.841315,
+      "longitude": 140.767450,
+      "caption": "講堂での気づきメモ（takaken 3）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T12:45:00+09:00"
+    },
+    {
+      "key": "takaken-04",
+      "authorKey": "takaken",
+      "image": "public/dummy-pins/takaken04.jpg",
+      "latitude": 41.841320,
+      "longitude": 140.767705,
+      "caption": "講堂での気づきメモ（takaken 4）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T13:00:00+09:00"
+    },
+    {
+      "key": "takaken-05",
+      "authorKey": "takaken",
+      "image": "public/dummy-pins/takaken05.jpg",
+      "latitude": 41.841255,
+      "longitude": 140.767685,
+      "caption": "講堂での気づきメモ（takaken 5）",
+      "topic": "【本日限定!】講堂で見つけた物！",
+      "tags": [],
+      "isPublic": true,
+      "createdAt": "2026-12-12T13:15:00+09:00"
     }
   ]
 }
