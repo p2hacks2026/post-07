@@ -613,9 +613,9 @@ export function GroupSwitcher({
                 </button>
 
                 <CustomScrollArea
-                  scrollClassName="max-h-[268px] pr-3 pt-2"
+                  scrollClassName="max-h-[268px] pr-5 pt-2"
                   contentClassName="space-y-1"
-                  trackInsetClassName="top-10 bottom-1 right-0.5"
+                  trackInsetClassName="top-10 bottom-1.5 right-0.5"
                 >
                   <button
                     type="button"

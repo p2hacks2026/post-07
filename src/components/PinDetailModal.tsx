@@ -285,8 +285,8 @@ function PinDetailModalContent({
 
           {/* ノート罫線付きメモ本文（空でも常に罫線を表示） */}
           <CustomScrollArea
-            scrollClassName="memo-ruled-detail min-h-[6.45rem] max-h-[8.6rem] pr-3 text-[13px] sm:text-sm text-zinc-800 whitespace-pre-wrap break-words select-text"
-            trackInsetClassName="top-1 bottom-1 right-0"
+            scrollClassName="memo-ruled-detail min-h-[6.45rem] max-h-[8.6rem] pr-4 text-[13px] sm:text-sm text-zinc-800 whitespace-pre-wrap break-words select-text"
+            trackInsetClassName="top-1 bottom-0 right-0"
           >
             {currentPin.caption || ""}
           </CustomScrollArea>

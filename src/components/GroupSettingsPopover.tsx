@@ -582,7 +582,7 @@ function GroupSettingsCard({
             ) : (
               <CustomScrollArea
                 className="flex-1 min-h-0 flex flex-col"
-                scrollClassName="flex-1 min-h-0 pr-3"
+                scrollClassName="flex-1 min-h-0 pr-3.5"
                 trackInsetClassName="top-1.5 bottom-1.5 right-0"
               >
                 <ul>
