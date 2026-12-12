@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Check, Loader2, LogIn } from "lucide-react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
@@ -149,7 +150,15 @@ export function BeforeStartModal({ initialVisible }: BeforeStartModalProps) {
                 )}
               </span>
               <span className="text-[11px] font-medium">
-                上記の内容を確認しました
+                上記の内容と
+                <Link
+                  href="/privacy"
+                  onClick={(e) => e.stopPropagation()}
+                  className="mx-0.5 text-brand-orange underline underline-offset-2 hover:text-brand-orange-hover"
+                >
+                  プライバシーポリシー
+                </Link>
+                を確認しました
               </span>
             </label>
           </div>
