@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { hasSupabaseAuthCookie } from "@/lib/onboarding";
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -13,6 +14,15 @@ export async function proxy(request: NextRequest) {
     !supabaseUrl ||
     !supabaseAnonKey ||
     supabaseUrl.includes("your-project-id.supabase.co")
+  ) {
+    return supabaseResponse;
+  }
+
+  // 未ログイン（Auth Cookie なし）および Next.js プリフェッチ時は Auth 処理をスキップ
+  if (
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch" ||
+    !hasSupabaseAuthCookie(request.cookies.getAll())
   ) {
     return supabaseResponse;
   }
@@ -36,13 +46,15 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  await supabase.auth.getUser();
+  // getUser() の代わりに getClaims() を使用（JWKS ローカル検証 + 必要時のみリフレッシュ）
+  await supabase.auth.getClaims();
 
   return supabaseResponse;
 }
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|maplibre-gl-worker\\.mjs|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // /auth/callback と /api/* も除外（各 Route Handler 側で必要に応じて認証する）
+    "/((?!_next/static|_next/image|favicon.ico|maplibre-gl-worker\\.mjs|auth/callback|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

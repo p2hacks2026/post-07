@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { sanitizeInitialIconUrl } from "@/lib/avatar-storage";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 function resolveSiteOrigin(requestOrigin: string): string {
@@ -53,39 +52,13 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error && data.user) {
-      const user = data.user;
-      const meta = user.user_metadata ?? {};
-      const defaultName = (
-        (typeof meta.full_name === "string" && meta.full_name.trim()) ||
-        (typeof meta.name === "string" && meta.name.trim()) ||
-        "フィールドワーカー"
-      ).slice(0, 50);
-      const defaultIconUrl =
-        (typeof meta.avatar_url === "string" && meta.avatar_url) ||
-        (typeof meta.picture === "string" && meta.picture) ||
-        null;
-
-      // 初回ログイン時に profiles レコードが存在しない場合のみ自動作成
-      const { data: existingProfile } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (!existingProfile) {
-        const { error: createProfileErr } = await supabase.rpc(
-          "update_profile",
-          {
-            p_name: defaultName,
-            p_icon_url: sanitizeInitialIconUrl(defaultIconUrl),
-          }
-        );
-        if (createProfileErr) {
-          console.error("Failed to initialize profile in auth callback:", createProfileErr);
-        }
-      }
-
+      // profiles は auth.users INSERT トリガー (handle_new_user) で自動作成済み。
+      // 万一欠損しても FieldworkApp 側のフォールバックで補完されるため、ここでは追加クエリを省略。
       return NextResponse.redirect(`${siteOrigin}${next}`);
+    }
+
+    if (error?.status === 429 || /rate limit/i.test(error?.message ?? "")) {
+      return NextResponse.redirect(`${siteOrigin}/?auth_error=rate_limit`);
     }
   }
 
