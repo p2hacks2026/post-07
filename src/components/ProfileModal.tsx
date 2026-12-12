@@ -67,11 +67,13 @@ function ProfileModalBody({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isAuthRedirecting, setIsAuthRedirecting] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const previewObjectUrlRef = useRef<string | null>(null);
-  const isBusy = isSaving || isSigningOut || isDeletingAccount;
+  const isBusy =
+    isSaving || isSigningOut || isDeletingAccount || isAuthRedirecting;
 
   useEffect(() => {
     return () => {
@@ -83,6 +85,7 @@ function ProfileModalBody({
   }, []);
 
   const handleGoogleLogin = async () => {
+    if (isAuthRedirecting) return;
     setErrorMsg(null);
     if (!isSupabaseReady) {
       setErrorMsg(
@@ -90,6 +93,7 @@ function ProfileModalBody({
       );
       return;
     }
+    setIsAuthRedirecting(true);
     const supabase = createClient();
     const callbackUrl = redirectNext
       ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectNext)}`
@@ -100,7 +104,16 @@ function ProfileModalBody({
         redirectTo: callbackUrl,
       },
     });
-    if (error) setErrorMsg(error.message);
+    if (error) {
+      const isRateLimit =
+        error.status === 429 || /rate limit/i.test(error.message);
+      setErrorMsg(
+        isRateLimit
+          ? "現在ログインが混み合っています。少し待ってから再度お試しください。"
+          : error.message
+      );
+      setIsAuthRedirecting(false);
+    }
   };
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -290,10 +303,17 @@ function ProfileModalBody({
               <button
                 type="button"
                 onClick={handleGoogleLogin}
-                className="w-full flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl bg-zinc-900 text-white font-semibold text-sm shadow-md hover:bg-zinc-800 active:scale-98 transition"
+                disabled={isAuthRedirecting}
+                className="w-full flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl bg-zinc-900 text-white font-semibold text-sm shadow-md hover:bg-zinc-800 active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed transition"
               >
-                <LogIn className="w-4 h-4" />
-                <span>Googleでログイン</span>
+                {isAuthRedirecting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <LogIn className="w-4 h-4" />
+                )}
+                <span>
+                  {isAuthRedirecting ? "リダイレクト中..." : "Googleでログイン"}
+                </span>
               </button>
             </div>
           ) : (

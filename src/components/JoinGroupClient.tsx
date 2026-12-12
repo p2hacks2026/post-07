@@ -178,6 +178,7 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
   };
 
   const handleGoogleLogin = async () => {
+    if (isAuthRedirecting) return;
     setIsAuthRedirecting(true);
     setErrorMsg(null);
     const supabase = createClient();
@@ -189,8 +190,14 @@ export function JoinGroupClient({ rawCode }: JoinGroupClientProps) {
       },
     });
     if (error) {
+      const isRateLimit =
+        error.status === 429 || /rate limit/i.test(error.message);
       setIsAuthRedirecting(false);
-      setErrorMsg(error.message);
+      setErrorMsg(
+        isRateLimit
+          ? "現在ログインが混み合っています。少し待ってから再度お試しください。"
+          : error.message,
+      );
     }
   };
 
