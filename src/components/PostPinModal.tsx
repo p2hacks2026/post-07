@@ -8,6 +8,7 @@ import {
 } from "@/components/CameraCaptureView";
 import { ExclamationPin3DCanvas } from "@/components/ExclamationPin3DCanvas";
 import { PostCaptureStage } from "@/components/PostCaptureStage";
+import { DEFAULT_TOPIC_LABEL } from "@/lib/daily-topics";
 import { createClient } from "@/lib/supabase/client";
 import {
   PIN_IMAGES_BUCKET,
@@ -27,6 +28,7 @@ interface PostPinModalProps {
   userId: string | null;
   profile: ProfileRow | null;
   dailyTopic: string;
+  dailyTopicLabel?: string;
   isSupabaseReady: boolean;
   defaultCenter: { lat: number; lng: number };
   myGroups: GroupWithRole[];
@@ -61,6 +63,7 @@ function PostPinFlow({
   userId,
   profile,
   dailyTopic,
+  dailyTopicLabel = DEFAULT_TOPIC_LABEL,
   isSupabaseReady,
   defaultCenter,
   myGroups,
@@ -291,6 +294,7 @@ function PostPinFlow({
         avatarUrl={avatarUrl}
         userName={userName}
         dailyTopic={dailyTopic}
+        dailyTopicLabel={dailyTopicLabel}
         onRetake={handleRetake}
         onProceedToMemo={() => setStep("memo")}
       />
@@ -329,7 +333,7 @@ function PostPinFlow({
           <div className="shrink-0 px-1 mb-2">
             <div className="w-full rounded-full bg-brand-orange text-white px-6 py-3 shadow-sm">
               <p className="text-[11px] font-bold text-white/95 leading-tight">
-                今日のお題
+                {dailyTopicLabel}
               </p>
               <p className="text-sm sm:text-base font-extrabold leading-snug truncate">
                 {dailyTopic}
@@ -447,7 +451,7 @@ function PostPinFlow({
           <div className="flex-1 min-w-0 flex flex-col gap-2.5">
             <div className="rounded-full bg-brand-orange text-white px-4 py-2 shadow-sm">
               <p className="text-[10px] font-bold text-white/95 leading-tight">
-                今日のお題
+                {dailyTopicLabel}
               </p>
               <p className="text-xs font-extrabold leading-snug truncate">
                 {dailyTopic}

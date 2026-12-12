@@ -20,7 +20,12 @@ import { PinDetailModal } from "@/components/PinDetailModal";
 import { PostPinModal } from "@/components/PostPinModal";
 import { ProfileModal } from "@/components/ProfileModal";
 import { DEMO_GROUPS, DEMO_PINS } from "@/lib/demo-pins";
-import { getDailyTopic } from "@/lib/daily-topics";
+import {
+  type ActiveTopicState,
+  getActiveSpecialTopic,
+  getCurrentTopicState,
+  isPinInSpecialTopicPeriod,
+} from "@/lib/daily-topics";
 import { generateLoadTestGridPins } from "@/lib/load-test-pins";
 import {
   createClient,
@@ -67,18 +72,24 @@ const DEFAULT_LOAD_TEST_SPACING_METERS = Number(
 
 interface FieldworkAppProps {
   initialGroupId?: string | null;
-  initialDailyTopic?: string;
+  initialTopicState?: ActiveTopicState;
 }
 
 export function FieldworkApp({
   initialGroupId = null,
-  initialDailyTopic,
+  initialTopicState,
 }: FieldworkAppProps) {
   const supabaseReady = isSupabaseConfigured();
   const isProdConfigError = isProductionSupabaseConfigError();
-  const [dailyTopic, setDailyTopic] = useState<string>(
-    () => initialDailyTopic ?? getDailyTopic(),
+  const [topicState, setTopicState] = useState<ActiveTopicState>(
+    () => initialTopicState ?? getCurrentTopicState(),
   );
+  const dailyTopic = topicState.topic;
+  const dailyTopicLabel = topicState.label;
+  const activeFilterSchedule = topicState.specialSchedule?.filterPinsToPeriod
+    ? topicState.specialSchedule
+    : null;
+  const activeFilterScheduleId = activeFilterSchedule?.id ?? null;
 
   const [userId, setUserId] = useState<string | null>(() =>
     supabaseReady ? null : "demo-user-a",
@@ -143,8 +154,14 @@ export function FieldworkApp({
 
   useEffect(() => {
     const refreshDailyTopic = () => {
-      const next = getDailyTopic();
-      setDailyTopic((prev) => (prev === next ? prev : next));
+      const next = getCurrentTopicState();
+      setTopicState((prev) =>
+        prev.topic === next.topic &&
+        prev.label === next.label &&
+        prev.specialSchedule?.id === next.specialSchedule?.id
+          ? prev
+          : next,
+      );
     };
 
     const handleVisibilityChange = () => {
@@ -194,12 +211,20 @@ export function FieldworkApp({
       const includeGroupLinks =
         isAuthenticated ?? Boolean(prevUserIdRef.current);
       const supabase = createClient();
+      const activeSpecial = getActiveSpecialTopic();
+      const filterSchedule = activeSpecial?.filterPinsToPeriod
+        ? activeSpecial
+        : null;
       const selectClause = includeGroupLinks
         ? "*, profiles(id, name, icon_url), pin_groups(group_id)"
         : "*, profiles(id, name, icon_url)";
-      const { data, error } = await supabase
-        .from("pins")
-        .select(selectClause)
+      let query = supabase.from("pins").select(selectClause);
+      if (filterSchedule) {
+        query = query
+          .gte("created_at", filterSchedule.startAt)
+          .lt("created_at", filterSchedule.endAt);
+      }
+      const { data, error } = await query
         .order("created_at", { ascending: false })
         .limit(500);
 
@@ -259,7 +284,7 @@ export function FieldworkApp({
           };
         });
         setDbPins(loaded);
-        if (loaded.length === 0 && IS_DEV) {
+        if (loaded.length === 0 && IS_DEV && !filterSchedule) {
           setShowDemoPins(true);
         }
       }
@@ -549,18 +574,38 @@ export function FieldworkApp({
     setLoadTestPins(generated);
   }, [userLocation]);
 
+  const prevFilterScheduleIdRef = useRef<string | null>(
+    activeFilterScheduleId,
+  );
+  useEffect(() => {
+    if (prevFilterScheduleIdRef.current === activeFilterScheduleId) return;
+    prevFilterScheduleIdRef.current = activeFilterScheduleId;
+    setActiveClusterNode(null);
+    if (supabaseReady) {
+      void loadPins();
+    }
+  }, [activeFilterScheduleId, loadPins, supabaseReady]);
+
   const activePinsSource = useMemo(() => {
     const basePins = showDemoPins ? [...dbPins, ...demoPins] : dbPins;
     const merged =
       loadTestPins.length > 0 ? [...basePins, ...loadTestPins] : basePins;
-    if (!showDemoPins && loadTestPins.length === 0) return dbPins;
-    const seen = new Set<string>();
-    return merged.filter((p) => {
-      if (seen.has(p.id)) return false;
-      seen.add(p.id);
-      return true;
-    });
-  }, [dbPins, demoPins, loadTestPins, showDemoPins]);
+    let uniquePins: PinWithProfile[];
+    if (!showDemoPins && loadTestPins.length === 0) {
+      uniquePins = dbPins;
+    } else {
+      const seen = new Set<string>();
+      uniquePins = merged.filter((p) => {
+        if (seen.has(p.id)) return false;
+        seen.add(p.id);
+        return true;
+      });
+    }
+    if (!activeFilterSchedule) return uniquePins;
+    return uniquePins.filter((pin) =>
+      isPinInSpecialTopicPeriod(pin.created_at, activeFilterSchedule),
+    );
+  }, [activeFilterSchedule, dbPins, demoPins, loadTestPins, showDemoPins]);
 
   // 表示先（全体 / 自分の記録 / 特定グループ）の単一切替フィルタ
   const scopedPins = useMemo(() => {
@@ -803,10 +848,10 @@ export function FieldworkApp({
       >
         <div
           className="pointer-events-auto min-w-[164px] max-w-[calc(100%-4.75rem)] bg-white/95 backdrop-blur-sm px-5 py-2.5 rounded-[28px] shadow-[0_4px_14px_rgba(0,0,0,0.10)] border border-black/[0.04]"
-          title={`今日のお題：${dailyTopic}`}
+          title={`${dailyTopicLabel}：${dailyTopic}`}
         >
           <p className="text-[10px] sm:text-[11px] font-bold text-brand-orange leading-tight">
-            今日のお題
+            {dailyTopicLabel}
           </p>
           <h1 className="mt-0.5 text-[15px] sm:text-base font-bold text-zinc-900 leading-snug break-words">
             {dailyTopic}
@@ -959,6 +1004,7 @@ export function FieldworkApp({
         userId={userId}
         profile={profile}
         dailyTopic={dailyTopic}
+        dailyTopicLabel={dailyTopicLabel}
         isSupabaseReady={supabaseReady}
         defaultCenter={userLocation ?? mapCenter}
         myGroups={myGroups}

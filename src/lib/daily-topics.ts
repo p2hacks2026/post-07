@@ -1,9 +1,55 @@
 /**
- * 今日のお題リストと日替わり選出ロジック。
+ * 今日のお題リストと日替わり・期間限定選出ロジック。
  *
- * お題の追加・削除・差し替えを行いたい場合は、下の `DAILY_TOPICS` 配列を編集してください。
+ * 【期間限定（発表日など）のお題を設定・変更したい場合】
+ * 下の `SPECIAL_TOPIC_SCHEDULES` 配列の `topic` / `startAt` / `endAt` を編集してください。
+ *
+ * 【通常の日替わりお題を追加・削除・差し替えしたい場合】
+ * 下の `DAILY_TOPICS` 配列を編集してください。
  * 配列の長さを変えても、自動的に全お題を1サイクル1回ずつランダムな順番でローテーションします。
  */
+
+export interface SpecialTopicSchedule {
+  id: string;
+  /** 提示する限定お題テキスト */
+  topic: string;
+  /** バッジ・投稿画面の見出しラベル（省略時は "今日のお題"） */
+  label?: string;
+  /** 開始日時（ISO 8601・タイムゾーン付き、包含） */
+  startAt: string;
+  /** 終了日時（ISO 8601・タイムゾーン付き、排他） */
+  endAt: string;
+  /** true のとき、この期間中は期間内に投稿されたピンのみを地図上に表示する */
+  filterPinsToPeriod: boolean;
+}
+
+export interface ActiveTopicState {
+  topic: string;
+  label: string;
+  specialSchedule: SpecialTopicSchedule | null;
+}
+
+export const DEFAULT_TOPIC_LABEL = "今日のお題";
+
+/**
+ * ============================================================================
+ * 期間限定お題スケジュール（発表日など特定期間の特別お題）
+ * ----------------------------------------------------------------------------
+ * お題の文言や対象期間を変更する場合は、ここを編集してください。
+ * ============================================================================
+ */
+export const SPECIAL_TOPIC_SCHEDULES: readonly SpecialTopicSchedule[] = [
+  {
+    id: "presentation-2026-12-12",
+    // TODO: 発表日限定のお題が決まったら下の文字列を差し替えてください
+    topic: "【仮】発表日限定のお題（ここを差し替え）",
+    label: "発表日限定のお題",
+    startAt: "2026-12-12T00:00:00+09:00",
+    endAt: "2026-12-14T00:00:00+09:00",
+    filterPinsToPeriod: true,
+  },
+];
+
 export const DAILY_TOPICS: readonly string[] = [
   "街で見つけた「赤」",
   "手書きの看板・貼り紙",
@@ -70,14 +116,62 @@ function buildRawPermutation(n: number, cycle: number): number[] {
 }
 
 /**
+ * 指定日時が特別お題スケジュールの有効期間内（startAt <= date < endAt）かどうかを判定する。
+ */
+export function isDateWithinSchedule(
+  date: Date,
+  schedule: SpecialTopicSchedule,
+): boolean {
+  const time = date.getTime();
+  const start = Date.parse(schedule.startAt);
+  const end = Date.parse(schedule.endAt);
+  if (Number.isNaN(time) || Number.isNaN(start) || Number.isNaN(end)) {
+    return false;
+  }
+  return start <= time && time < end;
+}
+
+/**
+ * 指定された日時（デフォルトは現在時刻）に有効な期間限定お題スケジュールを返す。
+ */
+export function getActiveSpecialTopic(
+  date: Date = new Date(),
+  schedules: readonly SpecialTopicSchedule[] = SPECIAL_TOPIC_SCHEDULES,
+): SpecialTopicSchedule | null {
+  for (const schedule of schedules) {
+    if (isDateWithinSchedule(date, schedule)) {
+      return schedule;
+    }
+  }
+  return null;
+}
+
+/**
+ * 投稿日時（ISO文字列）が指定された特別お題スケジュールの期間内かどうかを判定する。
+ */
+export function isPinInSpecialTopicPeriod(
+  createdAt: string,
+  schedule: SpecialTopicSchedule,
+): boolean {
+  return isDateWithinSchedule(new Date(createdAt), schedule);
+}
+
+/**
  * 指定された日時（デフォルトは現在時刻）におけるJST基準の「今日のお題」を返す。
+ * 有効な期間限定お題がある場合はそれを優先して返す。
  * 同じJST日付では全ユーザー・SSR/CSRで同一のお題となり、
  * 1サイクルで全お題が重複なく1回ずつ登場し、サイクル境界でも2日連続重複しない。
  */
 export function getDailyTopic(
   date: Date = new Date(),
   topics: readonly string[] = DAILY_TOPICS,
+  schedules: readonly SpecialTopicSchedule[] = SPECIAL_TOPIC_SCHEDULES,
 ): string {
+  const special = getActiveSpecialTopic(date, schedules);
+  if (special) {
+    return special.topic;
+  }
+
   const n = topics.length;
   if (n === 0) return FALLBACK_TOPIC;
   if (n === 1) return topics[0];
@@ -100,4 +194,27 @@ export function getDailyTopic(
   }
 
   return topics[perm[offset]];
+}
+
+/**
+ * 指定された日時（デフォルトは現在時刻）におけるお題テキスト・見出しラベル・特別スケジュール状態をまとめて返す。
+ */
+export function getCurrentTopicState(
+  date: Date = new Date(),
+  topics: readonly string[] = DAILY_TOPICS,
+  schedules: readonly SpecialTopicSchedule[] = SPECIAL_TOPIC_SCHEDULES,
+): ActiveTopicState {
+  const special = getActiveSpecialTopic(date, schedules);
+  if (special) {
+    return {
+      topic: special.topic,
+      label: special.label ?? DEFAULT_TOPIC_LABEL,
+      specialSchedule: special,
+    };
+  }
+  return {
+    topic: getDailyTopic(date, topics, schedules),
+    label: DEFAULT_TOPIC_LABEL,
+    specialSchedule: null,
+  };
 }

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { ExclamationPin3DCanvas } from "@/components/ExclamationPin3DCanvas";
+import { DEFAULT_TOPIC_LABEL } from "@/lib/daily-topics";
 import { BRAND_COLORS } from "@/lib/theme-colors";
 
 export interface PostCaptureStageProps {
@@ -10,6 +11,7 @@ export interface PostCaptureStageProps {
   avatarUrl: string | null;
   userName: string;
   dailyTopic: string;
+  dailyTopicLabel?: string;
   onRetake: () => void;
   onProceedToMemo: () => void;
 }
@@ -163,6 +165,7 @@ export function PostCaptureStage({
   avatarUrl,
   userName,
   dailyTopic,
+  dailyTopicLabel = DEFAULT_TOPIC_LABEL,
   onRetake,
   onProceedToMemo,
 }: PostCaptureStageProps) {
@@ -313,7 +316,7 @@ export function PostCaptureStage({
           aria-hidden={!isRoad}
         >
           <p className="text-sm font-bold text-white/95 tracking-wide">
-            今日のお題
+            {dailyTopicLabel}
           </p>
           <h2 className="mt-1.5 text-2xl sm:text-[26px] font-black text-white leading-snug break-words drop-shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
             {dailyTopic}
