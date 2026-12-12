@@ -733,9 +733,7 @@ export function FieldworkApp({
     setLoadTestPins(generated);
   }, [userLocation]);
 
-  const prevFilterScheduleIdRef = useRef<string | null>(
-    activeFilterScheduleId,
-  );
+  const prevFilterScheduleIdRef = useRef<string | null>(activeFilterScheduleId);
   useEffect(() => {
     if (prevFilterScheduleIdRef.current === activeFilterScheduleId) return;
     prevFilterScheduleIdRef.current = activeFilterScheduleId;
@@ -1312,7 +1310,7 @@ export function FieldworkApp({
                 );
               }
             }}
-            className="pointer-events-auto flex items-center justify-center w-11 h-11 rounded-full shadow-[0_4px_12px_rgba(0,0,0,0.12)] border border-black/[0.06] backdrop-blur-sm active:scale-95 transition bg-white/95 text-zinc-700 hover:bg-white"
+            className="pointer-events-auto flex items-center justify-center w-11 h-11 rounded-full shadow-[0_4px_12px_rgba(0,0,0,0.12)] border border-black/[0.06] backdrop-blur-sm active:scale-95 transition bg-white/95 text-brand-orange hover:bg-white"
             title="現在地へ移動・追従"
             aria-label="現在地へ移動・追従"
           >
