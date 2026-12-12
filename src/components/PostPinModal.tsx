@@ -6,6 +6,7 @@ import {
   CameraCaptureView,
   type CapturedPhoto,
 } from "@/components/CameraCaptureView";
+import { CustomScrollArea } from "@/components/CustomScrollArea";
 import { ExclamationPin3DCanvas } from "@/components/ExclamationPin3DCanvas";
 import { PostCaptureStage } from "@/components/PostCaptureStage";
 import { DEFAULT_TOPIC_LABEL } from "@/lib/daily-topics";
@@ -480,7 +481,12 @@ function PostPinFlow({
             </span>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto share-list-scrollbar pr-2 space-y-5">
+          <CustomScrollArea
+            className="flex-1 min-h-0 flex flex-col"
+            scrollClassName="flex-1 min-h-0 pr-4"
+            contentClassName="space-y-5"
+            trackInsetClassName="top-1 bottom-1 right-0"
+          >
             {/* マイルーム（自分のみ / 非公開） */}
             <button
               type="button"
@@ -534,7 +540,7 @@ function PostPinFlow({
                 </button>
               );
             })}
-          </div>
+          </CustomScrollArea>
 
           <p className="shrink-0 mt-3 pt-2 border-t border-zinc-100 text-[11px] text-zinc-400">
             {isMyRoomOnly
