@@ -273,7 +273,7 @@ export function FieldworkApp({
           const [signedUrlMap, avatarUrlMap] = await Promise.all([
             resolvePinImageUrls(
               supabase,
-              rows.flatMap((row) => [row.image_url, row.thumbnail_url]),
+              rows.map((row) => row.thumbnail_url || row.image_url),
             ),
             resolveAvatarUrls(
               supabase,
@@ -286,6 +286,13 @@ export function FieldworkApp({
           loaded = rows.map((row) => {
             const imagePath = extractPinImagePath(row.image_url);
             const thumbnailPath = extractPinImagePath(row.thumbnail_url);
+            const resolvedThumb = row.thumbnail_url
+              ? getResolvedImageUrl(row.thumbnail_url, signedUrlMap) || null
+              : null;
+            const resolvedImage =
+              getResolvedImageUrl(row.image_url, signedUrlMap) ||
+              resolvedThumb ||
+              "";
             return {
               id: row.id,
               user_id: row.user_id,
@@ -293,10 +300,8 @@ export function FieldworkApp({
               is_public: row.is_public,
               image_path: imagePath,
               thumbnail_path: thumbnailPath,
-              image_url: getResolvedImageUrl(row.image_url, signedUrlMap),
-              thumbnail_url: row.thumbnail_url
-                ? getResolvedImageUrl(row.thumbnail_url, signedUrlMap) || null
-                : null,
+              image_url: resolvedImage,
+              thumbnail_url: resolvedThumb,
               latitude: row.latitude,
               longitude: row.longitude,
               caption: row.caption,
@@ -883,6 +888,43 @@ export function FieldworkApp({
     }
   };
 
+  const handleSelectClusterNode = useCallback(
+    async (node: ClusterNodeItem) => {
+      setActiveClusterNode(node);
+      if (!supabaseReady) return;
+
+      const rawPaths = node.pins
+        .map((p) => p.image_path)
+        .filter((p): p is string => Boolean(p));
+      if (rawPaths.length === 0) return;
+
+      const supabase = createClient();
+      const signedMap = await resolvePinImageUrls(supabase, rawPaths);
+      if (signedMap.size === 0) return;
+
+      setActiveClusterNode((prev) => {
+        if (!prev || prev.clusterId !== node.clusterId) return prev;
+        return {
+          ...prev,
+          pins: prev.pins.map((p) => {
+            const fullUrl = p.image_path ? signedMap.get(p.image_path) : null;
+            return fullUrl ? { ...p, image_url: fullUrl } : p;
+          }),
+        };
+      });
+
+      setDbPins((prev) =>
+        prev.map((p) => {
+          const fullUrl = p.image_path ? signedMap.get(p.image_path) : null;
+          return fullUrl && p.image_url !== fullUrl
+            ? { ...p, image_url: fullUrl }
+            : p;
+        }),
+      );
+    },
+    [supabaseReady],
+  );
+
   const handleOpenPostModal = () => {
     if (supabaseReady && !userId) {
       setIsProfileModalOpen(true);
@@ -916,7 +958,7 @@ export function FieldworkApp({
         recenterRequestId={recenterRequestId}
         cacheClearToken={cacheClearToken}
         onUserDragStart={() => setIsFollowingUser(false)}
-        onSelectClusterNode={(node) => setActiveClusterNode(node)}
+        onSelectClusterNode={handleSelectClusterNode}
         onMapCenterChange={(c) => setMapCenter(c)}
         onAwayFromLocationChange={setIsAwayFromLocation}
       />
