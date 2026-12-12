@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { CustomScrollArea } from "@/components/CustomScrollArea";
 import { DoubleTapHintOverlay } from "@/components/DoubleTapHintOverlay";
+import { MemoPeelHintOverlay } from "@/components/MemoPeelHintOverlay";
 import { PinDetail3DViewer } from "@/components/PinDetail3DViewer";
 import { PinMemoComposerModal } from "@/components/PinMemoModals";
 import { getResolvedPinTopic } from "@/lib/daily-topics";
@@ -24,7 +25,9 @@ import {
 import {
   DETAIL_OTHER_DOUBLE_TAP_HINT_KEY_PREFIX,
   hasCompletedDoubleTapHint,
+  hasCompletedMemoPeelHint,
   markDoubleTapHintCompleted,
+  markMemoPeelHintCompleted,
 } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import type {
@@ -251,6 +254,8 @@ function PinDetailModalContent({
         currentUserId
       )
     );
+  const [hasMemoPeelHintCompleted, setHasMemoPeelHintCompleted] =
+    useState<boolean>(() => hasCompletedMemoPeelHint(currentUserId));
   const [composerMode, setComposerMode] = useState<"pin" | "comment" | null>(
     null
   );
@@ -347,6 +352,16 @@ function PinDetailModalContent({
   const currentCard = memoCards[safePeeledCount];
   const nextCard = memoCards[safePeeledCount + 1] ?? null;
   const hasThirdCard = safePeeledCount + 2 < totalMemoCount;
+  const shouldShowMemoPeelHint =
+    totalMemoCount > 1 &&
+    Boolean(nextCard) &&
+    safePeeledCount === 0 &&
+    !hasMemoPeelHintCompleted &&
+    !isDragging &&
+    peelRatio === 0 &&
+    !isFlyingOut &&
+    !isRestoring &&
+    composerMode === null;
 
   const cancelPeelRaf = useCallback(() => {
     if (rafIdRef.current !== null) {
@@ -452,6 +467,10 @@ function PinDetailModalContent({
   };
 
   const animatePeelOut = (fromRatio: number) => {
+    if (!hasMemoPeelHintCompleted) {
+      markMemoPeelHintCompleted(currentUserId);
+      setHasMemoPeelHintCompleted(true);
+    }
     cancelPeelRaf();
     setIsFlyingOut(true);
 
@@ -1015,6 +1034,8 @@ function PinDetailModalContent({
                 onRequireAuth={onRequireAuth}
               />
             </div>
+
+            {shouldShowMemoPeelHint && <MemoPeelHintOverlay />}
 
             {peelGeometry && (
               <div
