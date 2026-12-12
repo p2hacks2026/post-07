@@ -65,6 +65,15 @@ PAIN POINT
 
 ## 開発技術
 
+### システム構成
+![ROUTEのシステム構成図](docs/stack-diagram.png)
+
+- ブラウザ：React 19で画面・カメラ撮影・端末内保存（IndexedDB）を扱います。地図はMapLibre GLで描き、Superclusterで近いピンをまとめ、Three.jsのWebGLレイヤーで3Dの「！」を立てます。地図タイルはOpenFreeMap（Positron）から読み込みます。
+- Vercel：Next.js 16が、SSR・Proxy・APIを担当します。
+- Supabase：PostgreSQLのデータはRLSとRPC関数で守ります。写真は非公開バケットのStorageに置き、署名付きURLで表示します。投稿の変更はRealtime（postgres_changes）でブラウザにすぐ届きます。
+- 認証：Google OAuth 2.0でログインし、Supabase AuthがJWKSでトークンを確かめます。
+- 開発の流れ：GitHub Actionsで型チェック・Lint・ビルドを行い、Vercelにデプロイします。DBの変更は、Supabase CLIのマイグレーションで自動適用します。
+
 ### 利用したプログラミング言語
 - TypeScript
 - SQL / PL/pgSQL（PostgreSQL マイグレーション・RLS・RPC 関数）
