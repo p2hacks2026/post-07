@@ -1,11 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Loader2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import {
   CameraCaptureView,
   type CapturedPhoto,
 } from "@/components/CameraCaptureView";
+import {
+  CustomScrollArea,
+  CustomScrollTextarea,
+} from "@/components/CustomScrollArea";
 import { ExclamationPin3DCanvas } from "@/components/ExclamationPin3DCanvas";
 import { PostCaptureStage } from "@/components/PostCaptureStage";
 import { DEFAULT_TOPIC_LABEL } from "@/lib/daily-topics";
@@ -307,8 +311,8 @@ function PostPinFlow({
     return (
       <div className="fixed inset-0 z-50 bg-white text-zinc-900 flex flex-col h-[100dvh] overflow-hidden">
         <div className="w-full max-w-md mx-auto flex flex-col flex-1 min-h-0 px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          {/* トップバー（閉じる・撮り直しへの逃げ道） */}
-          <div className="flex items-center justify-between shrink-0 mb-2">
+          {/* トップバー（撮り直しへ戻る） */}
+          <div className="flex items-center shrink-0 mb-2">
             <button
               type="button"
               onClick={handleRetake}
@@ -317,15 +321,6 @@ function PostPinFlow({
               title="写真を撮り直す"
             >
               <ArrowLeft className="w-5 h-5 stroke-[2.4]" />
-            </button>
-            <button
-              type="button"
-              onClick={resetFormAndClose}
-              className="w-10 h-10 rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 flex items-center justify-center transition"
-              aria-label="閉じる"
-              title="閉じる"
-            >
-              <X className="w-5 h-5" />
             </button>
           </div>
 
@@ -372,7 +367,7 @@ function PostPinFlow({
               )}
             </div>
 
-            <textarea
+            <CustomScrollTextarea
               id="post-memo-input"
               rows={4}
               maxLength={1000}
@@ -380,7 +375,8 @@ function PostPinFlow({
               onChange={(e) => setCaption(e.target.value)}
               placeholder=""
               aria-label="気づきメモを入力"
-              className="w-full resize-none bg-transparent border-0 focus:outline-none text-sm text-zinc-800 memo-ruled-textarea min-h-[9.4rem]"
+              className="block w-full resize-none bg-transparent border-0 focus:outline-none pr-4 text-sm text-zinc-800 memo-ruled-textarea min-h-[9.4rem]"
+              trackInsetClassName="top-1 bottom-0 right-0"
             />
 
             <div className="mt-2 flex justify-end">
@@ -406,8 +402,8 @@ function PostPinFlow({
   return (
     <div className="fixed inset-0 z-50 bg-white text-zinc-900 flex flex-col h-[100dvh] overflow-hidden">
       <div className="w-full max-w-md mx-auto flex flex-col flex-1 min-h-0 px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        {/* 上部ヘッダー（戻る「←」＋閉じる「×」） */}
-        <div className="flex items-center justify-between shrink-0 mb-2">
+        {/* 上部ヘッダー（戻る「←」） */}
+        <div className="flex items-center shrink-0 mb-2">
           <button
             type="button"
             onClick={() => {
@@ -420,17 +416,6 @@ function PostPinFlow({
             title="メモ画面に戻る"
           >
             <ArrowLeft className="w-5 h-5 stroke-[2.4]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={resetFormAndClose}
-            disabled={isSubmitting}
-            className="w-10 h-10 rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 flex items-center justify-center transition disabled:opacity-50"
-            aria-label="閉じる"
-            title="閉じる"
-          >
-            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -480,7 +465,12 @@ function PostPinFlow({
             </span>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto share-list-scrollbar pr-2 space-y-5">
+          <CustomScrollArea
+            className="flex-1 min-h-0 flex flex-col"
+            scrollClassName="flex-1 min-h-0 pr-5"
+            contentClassName="space-y-5 pb-3"
+            trackInsetClassName="top-1 bottom-0 right-0"
+          >
             {/* マイルーム（自分のみ / 非公開） */}
             <button
               type="button"
@@ -534,9 +524,9 @@ function PostPinFlow({
                 </button>
               );
             })}
-          </div>
+          </CustomScrollArea>
 
-          <p className="shrink-0 mt-3 pt-2 border-t border-zinc-100 text-[11px] text-zinc-400">
+          <p className="shrink-0 pt-2 border-t border-zinc-100 text-[11px] text-zinc-400">
             {isMyRoomOnly
               ? "マイルーム（自分のみ）に保存されます。"
               : `${[

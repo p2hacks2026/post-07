@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Link2, Loader2, Plus, User, X } from "lucide-react";
+import { CustomScrollArea } from "@/components/CustomScrollArea";
 import { SettingsGearIcon } from "@/components/HomeOverlayIcons";
 import { DEMO_GROUP_INVITES } from "@/lib/demo-pins";
 import {
@@ -579,38 +580,44 @@ function GroupSettingsCard({
                 メンバーがいません
               </p>
             ) : (
-              <ul className="flex-1 min-h-0 overflow-y-auto settings-member-scrollbar pr-1.5">
-                {members.map((member) => {
-                  const memberName =
-                    member.profiles?.name || "フィールドワーカー";
-                  return (
-                    <li
-                      key={member.user_id}
-                      className="group flex items-center gap-2.5 min-h-[33px]"
-                    >
-                      <span className="w-[28px] h-[28px] rounded-full border-[1.5px] border-brand-yellow bg-white overflow-hidden flex items-center justify-center shrink-0">
-                        {member.profiles?.icon_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={member.profiles.icon_url}
-                            alt={memberName}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : memberName.trim() ? (
-                          <span className="text-[11px] font-extrabold text-brand-orange">
-                            {memberName.trim()[0].toUpperCase()}
-                          </span>
-                        ) : (
-                          <User className="w-3.5 h-3.5 text-brand-yellow" />
-                        )}
-                      </span>
-                      <span className="flex-1 min-w-0 py-[6px] border-b border-brand-yellow/45 group-last:border-b-0 text-[14px] font-bold text-zinc-900 leading-tight truncate">
-                        {memberName}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+              <CustomScrollArea
+                className="flex-1 min-h-0 flex flex-col"
+                scrollClassName="flex-1 min-h-0 pr-3.5"
+                trackInsetClassName="top-1.5 bottom-1.5 right-0"
+              >
+                <ul>
+                  {members.map((member) => {
+                    const memberName =
+                      member.profiles?.name || "フィールドワーカー";
+                    return (
+                      <li
+                        key={member.user_id}
+                        className="group flex items-center gap-2.5 min-h-[33px]"
+                      >
+                        <span className="w-[28px] h-[28px] rounded-full border-[1.5px] border-brand-yellow bg-white overflow-hidden flex items-center justify-center shrink-0">
+                          {member.profiles?.icon_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={member.profiles.icon_url}
+                              alt={memberName}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : memberName.trim() ? (
+                            <span className="text-[11px] font-extrabold text-brand-orange">
+                              {memberName.trim()[0].toUpperCase()}
+                            </span>
+                          ) : (
+                            <User className="w-3.5 h-3.5 text-brand-yellow" />
+                          )}
+                        </span>
+                        <span className="flex-1 min-w-0 py-[6px] border-b border-brand-yellow/45 group-last:border-b-0 text-[14px] font-bold text-zinc-900 leading-tight truncate">
+                          {memberName}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </CustomScrollArea>
             )}
           </div>
         </div>

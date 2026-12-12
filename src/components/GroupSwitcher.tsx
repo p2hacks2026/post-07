@@ -9,6 +9,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { CustomScrollArea } from "@/components/CustomScrollArea";
 import {
   CreateRoomHomeIcon,
   JoinRoomArrowIcon,
@@ -611,7 +612,11 @@ export function GroupSwitcher({
                   <Plus className="w-6 h-6 stroke-[2.4]" />
                 </button>
 
-                <div className="max-h-[268px] overflow-y-auto share-list-scrollbar pr-2 pt-2 space-y-1">
+                <CustomScrollArea
+                  scrollClassName="max-h-[268px] pr-5 pt-2"
+                  contentClassName="space-y-1"
+                  trackInsetClassName="top-10 bottom-1.5 right-0.5"
+                >
                   <button
                     type="button"
                     onClick={() => {
@@ -684,7 +689,7 @@ export function GroupSwitcher({
                       Googleログインすると、マイルームや部屋の作成・参加が使えます。
                     </p>
                   )}
-                </div>
+                </CustomScrollArea>
               </div>
             </div>
           )}

@@ -10,6 +10,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { CustomScrollArea } from "@/components/CustomScrollArea";
 import { PinDetail3DViewer } from "@/components/PinDetail3DViewer";
 import { getDailyTopic } from "@/lib/daily-topics";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
@@ -283,9 +284,12 @@ function PinDetailModalContent({
           </div>
 
           {/* ノート罫線付きメモ本文（空でも常に罫線を表示） */}
-          <div className="memo-ruled-detail min-h-[6.45rem] max-h-[8.6rem] overflow-y-auto share-list-scrollbar text-[13px] sm:text-sm text-zinc-800 whitespace-pre-wrap break-words select-text">
+          <CustomScrollArea
+            scrollClassName="memo-ruled-detail min-h-[6.45rem] max-h-[8.6rem] pr-4 text-[13px] sm:text-sm text-zinc-800 whitespace-pre-wrap break-words select-text"
+            trackInsetClassName="top-1 bottom-0 right-0"
+          >
             {currentPin.caption || ""}
-          </div>
+          </CustomScrollArea>
 
           {/* 下部：公開範囲・グループ名（左）＋ 削除ボタン（右下） */}
           <div className="mt-3 flex items-end justify-between gap-2">

@@ -6,6 +6,7 @@
   --brand-orange: #ff8500;
   --brand-yellow: #ffce4c;
   --brand-green: #168a3b;
+  --scrollbar-thumb: #919191;
 }
 
 @theme inline {
@@ -16,6 +17,7 @@
   --color-brand-yellow: var(--brand-yellow);
   --color-brand-green: var(--brand-green);
   --color-brand-green-hover: color-mix(in srgb, var(--brand-green) 88%, black);
+  --color-scrollbar-thumb: var(--scrollbar-thumb);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -266,30 +268,34 @@ body {
   background-attachment: local;
 }
 
+.share-list-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
 .share-list-scrollbar::-webkit-scrollbar {
-  width: 5px;
+  width: 6px;
 }
 .share-list-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
 .share-list-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #d4d4d8;
+  background-color: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
 .settings-member-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: var(--brand-yellow) transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 .settings-member-scrollbar::-webkit-scrollbar {
-  width: 7px;
+  width: 6px;
 }
 .settings-member-scrollbar::-webkit-scrollbar-track {
   background: transparent;
   margin-block: 6px;
 }
 .settings-member-scrollbar::-webkit-scrollbar-thumb {
-  background-color: var(--brand-yellow);
+  background-color: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
