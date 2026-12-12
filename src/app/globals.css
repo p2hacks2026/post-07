@@ -98,7 +98,8 @@ body {
   .onboarding-logo-in,
   .onboarding-bang-1,
   .onboarding-bang-2,
-  .onboarding-bang-big {
+  .onboarding-bang-big,
+  .animate-settings-panel-pop {
     animation: none;
   }
 }
@@ -187,6 +188,17 @@ body {
   }
 }
 
+@keyframes settings-panel-pop {
+  0% {
+    opacity: 0;
+    transform: translate(12px, -12px) scale(0.76);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
 .animate-road-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
@@ -204,6 +216,11 @@ body {
 
 .animate-room-card-pop {
   animation: room-card-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-settings-panel-pop {
+  transform-origin: top right;
+  animation: settings-panel-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .memo-ruled-textarea {
@@ -249,6 +266,22 @@ body {
 }
 .share-list-scrollbar::-webkit-scrollbar-thumb {
   background-color: #d4d4d8;
+  border-radius: 9999px;
+}
+
+.settings-member-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #ffce4c transparent;
+}
+.settings-member-scrollbar::-webkit-scrollbar {
+  width: 7px;
+}
+.settings-member-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 6px;
+}
+.settings-member-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #ffce4c;
   border-radius: 9999px;
 }
 

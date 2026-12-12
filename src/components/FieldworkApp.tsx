@@ -3,13 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, User, UserRound } from "lucide-react";
 import { FieldworkMap } from "@/components/FieldworkMap";
-import { GroupModal, type GroupModalMode } from "@/components/GroupModal";
+import { GroupSettingsPopover } from "@/components/GroupSettingsPopover";
 import { GroupSwitcher } from "@/components/GroupSwitcher";
 import {
   CaptureExclamationIcon,
   CapturePlusIcon,
   NotificationBellIcon,
-  SettingsGearIcon,
 } from "@/components/HomeOverlayIcons";
 import { PinDetailModal } from "@/components/PinDetailModal";
 import { PostPinModal } from "@/components/PostPinModal";
@@ -114,16 +113,8 @@ export function FieldworkApp({
     useState<ClusterNodeItem | null>(null);
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isGroupSettingsOpen, setIsGroupSettingsOpen] = useState(false);
   const [cacheClearToken, setCacheClearToken] = useState(0);
-  const [groupModal, setGroupModal] = useState<{
-    isOpen: boolean;
-    mode: GroupModalMode;
-    targetGroup: GroupWithRole | null;
-  }>({
-    isOpen: false,
-    mode: "create",
-    targetGroup: null,
-  });
   const [mapCenter, setMapCenter] = useState({
     lat: DEFAULT_CENTER.lat,
     lng: DEFAULT_CENTER.lng,
@@ -142,6 +133,7 @@ export function FieldworkApp({
     activeScope.type === "group"
       ? (myGroups.find((g) => g.id === activeScope.groupId) ?? null)
       : null;
+  const isGroupSettingsVisible = Boolean(activeGroup) && isGroupSettingsOpen;
 
   useEffect(() => {
     const refreshDailyTopic = () => {
@@ -603,6 +595,7 @@ export function FieldworkApp({
       setIsProfileModalOpen(true);
       return;
     }
+    setIsGroupSettingsOpen(false);
     setActiveScope(scope);
     setActiveClusterNode(null);
   };
@@ -697,34 +690,22 @@ export function FieldworkApp({
     setActiveClusterNode(null);
   };
 
-  const handleGroupRemoved = (groupId: string) => {
-    const pruneGroupFromPins = (pinsList: PinWithProfile[]) =>
-      pinsList
-        .map((pin) => {
-          if (!pin.group_ids.includes(groupId)) return pin;
-          return {
-            ...pin,
-            group_ids: pin.group_ids.filter((id) => id !== groupId),
-          };
-        })
-        .filter(
-          (pin) =>
-            pin.is_public ||
-            pin.user_id === userId ||
-            pin.group_ids.length > 0,
-        );
-
-    if (supabaseReady && !groupId.startsWith("demo-")) {
-      setDbGroups((prev) => prev.filter((g) => g.id !== groupId));
-      setDbPins(pruneGroupFromPins);
+  const handleGroupRenamed = (updated: GroupWithRole) => {
+    if (supabaseReady && !updated.id.startsWith("demo-")) {
+      setDbGroups((prev) =>
+        prev.map((g) => (g.id === updated.id ? { ...g, name: updated.name } : g)),
+      );
     } else {
-      setDemoGroups((prev) => prev.filter((g) => g.id !== groupId));
-      setDemoPins(pruneGroupFromPins);
+      setDemoGroups((prev) =>
+        prev.map((g) => (g.id === updated.id ? { ...g, name: updated.name } : g)),
+      );
     }
-    if (activeScope.type === "group" && activeScope.groupId === groupId) {
-      setActiveScope({ type: "public" });
-    }
+  };
+
+  const handleOpenGroupSettings = (group: GroupWithRole) => {
+    setActiveScope({ type: "group", groupId: group.id });
     setActiveClusterNode(null);
+    setIsGroupSettingsOpen(true);
   };
 
   const resetAuthSessionState = useCallback(() => {
@@ -740,7 +721,7 @@ export function FieldworkApp({
     setActiveClusterNode(null);
     setActiveScope({ type: "public" });
     setIsPostModalOpen(false);
-    setGroupModal({ isOpen: false, mode: "create", targetGroup: null });
+    setIsGroupSettingsOpen(false);
     setIsProfileModalOpen(false);
   }, []);
 
@@ -803,7 +784,11 @@ export function FieldworkApp({
         onAwayFromLocationChange={setIsAwayFromLocation}
       />
 
-      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none px-4 pt-4 sm:pt-5 flex items-start justify-between gap-3">
+      <header
+        className={`absolute top-0 inset-x-0 ${
+          isGroupSettingsVisible ? "z-40" : "z-20"
+        } pointer-events-none px-4 pt-4 sm:pt-5 flex items-start justify-between gap-3`}
+      >
         <div
           className="pointer-events-auto min-w-[164px] max-w-[calc(100%-4.75rem)] bg-white/95 backdrop-blur-sm px-5 py-2.5 rounded-[28px] shadow-[0_4px_14px_rgba(0,0,0,0.10)] border border-black/[0.04]"
           title={`今日のお題：${dailyTopic}`}
@@ -872,21 +857,15 @@ export function FieldworkApp({
           </button>
 
           {activeGroup && (
-            <button
-              type="button"
-              onClick={() =>
-                setGroupModal({
-                  isOpen: true,
-                  mode: "detail",
-                  targetGroup: activeGroup,
-                })
-              }
-              className="relative w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-white border-2 border-[#F6C853] shadow-[0_4px_12px_rgba(0,0,0,0.10)] text-[#F7C143] flex items-center justify-center transition hover:scale-105 active:scale-95"
-              aria-label={`${activeGroup.name} の共有・設定`}
-              title={`${activeGroup.name} の共有・設定`}
-            >
-              <SettingsGearIcon className="w-7 h-7 sm:w-8 sm:h-8" />
-            </button>
+            <GroupSettingsPopover
+              group={activeGroup}
+              isOpen={isGroupSettingsOpen}
+              isSupabaseReady={supabaseReady}
+              userId={userId}
+              demoPins={demoPins}
+              onOpenChange={setIsGroupSettingsOpen}
+              onGroupRenamed={handleGroupRenamed}
+            />
           )}
         </div>
       </header>
@@ -905,13 +884,7 @@ export function FieldworkApp({
         onGroupCreated={handleGroupCreated}
         onGroupJoined={handleGroupJoined}
         onRequireAuth={() => setIsProfileModalOpen(true)}
-        onOpenDetail={(group) =>
-          setGroupModal({
-            isOpen: true,
-            mode: "detail",
-            targetGroup: group,
-          })
-        }
+        onOpenDetail={handleOpenGroupSettings}
       />
 
       {isAwayFromLocation && (
@@ -979,27 +952,6 @@ export function FieldworkApp({
         myGroups={myGroups}
         activeScope={activeScope}
         onPinCreated={handlePinCreated}
-      />
-
-      <GroupModal
-        isOpen={groupModal.isOpen}
-        mode={groupModal.mode}
-        targetGroup={groupModal.targetGroup}
-        isSupabaseReady={supabaseReady}
-        userId={userId}
-        demoGroups={demoGroups}
-        onClose={() =>
-          setGroupModal((prev) => ({ ...prev, isOpen: false }))
-        }
-        onGroupCreated={handleGroupCreated}
-        onGroupJoined={handleGroupJoined}
-        onGroupLeft={handleGroupRemoved}
-        onGroupDeleted={handleGroupRemoved}
-        onSelectGroup={(groupId) =>
-          handleSelectScope(
-            groupId ? { type: "group", groupId } : { type: "public" },
-          )
-        }
       />
 
       <PinDetailModal
