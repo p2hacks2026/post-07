@@ -14,6 +14,7 @@ interface PinDetail3DViewerProps {
 
 interface ViewerController {
   applyPin: (pin: PinWithProfile, expanded: boolean) => void;
+  updatePinPhoto: (pin: PinWithProfile) => void;
   preloadPins: (pins: PinWithProfile[]) => void;
 }
 
@@ -640,6 +641,17 @@ export function PinDetail3DViewer({
       renderFrame(performance.now(), 0);
     };
 
+    const updatePinPhoto = (nextPin: PinWithProfile) => {
+      pinLoadSeq += 1;
+      const seq = pinLoadSeq;
+      const primaryUrl = nextPin.image_url || nextPin.thumbnail_url || "";
+      const fallbackUrl =
+        nextPin.thumbnail_url && nextPin.thumbnail_url !== primaryUrl
+          ? nextPin.thumbnail_url
+          : "";
+      loadPhotoForPin(primaryUrl, fallbackUrl, seq);
+    };
+
     const preloadPinList = (pins: PinWithProfile[]) => {
       for (const item of pins) {
         if (item.image_url) preloadImageUrl(item.image_url);
@@ -653,6 +665,7 @@ export function PinDetail3DViewer({
 
     controllerRef.current = {
       applyPin,
+      updatePinPhoto,
       preloadPins: preloadPinList,
     };
 
@@ -696,10 +709,18 @@ export function PinDetail3DViewer({
   }, []);
 
   const prevPinIdRef = useRef(pin.id);
+  const prevPinImageUrlRef = useRef(pin.image_url);
   useEffect(() => {
     initialPinRef.current = pin;
-    if (prevPinIdRef.current === pin.id) return;
+    if (prevPinIdRef.current === pin.id) {
+      if (prevPinImageUrlRef.current !== pin.image_url) {
+        prevPinImageUrlRef.current = pin.image_url;
+        controllerRef.current?.updatePinPhoto(pin);
+      }
+      return;
+    }
     prevPinIdRef.current = pin.id;
+    prevPinImageUrlRef.current = pin.image_url;
     controllerRef.current?.applyPin(pin, isExpandedRef.current);
   }, [pin]);
 
