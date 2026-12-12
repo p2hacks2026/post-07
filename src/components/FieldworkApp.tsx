@@ -68,6 +68,9 @@ const DEFAULT_LOAD_TEST_COUNT = Number(
 const DEFAULT_LOAD_TEST_SPACING_METERS = Number(
   process.env.NEXT_PUBLIC_LOAD_TEST_SPACING_METERS || 35,
 );
+const ENABLE_REALTIME = process.env.NEXT_PUBLIC_ENABLE_REALTIME === "true";
+const POLLING_BASE_INTERVAL_MS = 45_000;
+const POLLING_JITTER_MS = 15_000;
 
 async function fetchPublicPinsFromCache(): Promise<PinWithProfile[] | null> {
   try {
@@ -510,9 +513,38 @@ export function FieldworkApp({
     };
   }, [loadMyGroups, loadPins, supabaseReady]);
 
-  // Realtime 購読（デバウンス付き・未ログイン時は pins のみ購読）
+  // Realtime 購読（環境変数でトグル・ログイン限定）またはジッター付き低頻度ポーリング
   useEffect(() => {
     if (!supabaseReady) return;
+
+    if (!ENABLE_REALTIME) {
+      let timerId: number | null = null;
+      let cancelled = false;
+
+      const schedulePoll = () => {
+        const delay =
+          POLLING_BASE_INTERVAL_MS +
+          Math.floor(Math.random() * POLLING_JITTER_MS);
+        timerId = window.setTimeout(() => {
+          if (cancelled) return;
+          if (document.visibilityState === "visible") {
+            void loadPins(Boolean(userId));
+          }
+          schedulePoll();
+        }, delay);
+      };
+
+      schedulePoll();
+
+      return () => {
+        cancelled = true;
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+        }
+      };
+    }
+
+    if (!isLoggedIn || !userId) return;
 
     const supabase = createClient();
     let timerId: number | null = null;
@@ -525,52 +557,49 @@ export function FieldworkApp({
       if (timerId !== null) {
         window.clearTimeout(timerId);
       }
+      const jitteredDelay = 1000 + Math.floor(Math.random() * 3000);
       timerId = window.setTimeout(() => {
         timerId = null;
         const shouldSyncGroups = pendingGroupSync;
         pendingGroupSync = false;
-        if (shouldSyncGroups && userId) {
+        if (shouldSyncGroups) {
           void Promise.all([loadMyGroups(userId), loadPins(true)]);
         } else {
-          void loadPins(Boolean(userId));
+          void loadPins(true);
         }
-      }, 500);
+      }, jitteredDelay);
     };
 
     const channel = supabase
-      .channel(`public:fieldwork-sync:${userId ?? "anon"}`)
+      .channel(`public:fieldwork-sync:${userId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "pins" },
         () => {
           scheduleSync(false);
         },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "pin_groups" },
+        () => {
+          scheduleSync(false);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "groups" },
+        () => {
+          scheduleSync(true);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "group_members" },
+        () => {
+          scheduleSync(true);
+        },
       );
-
-    if (isLoggedIn) {
-      channel
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "pin_groups" },
-          () => {
-            scheduleSync(false);
-          },
-        )
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "groups" },
-          () => {
-            scheduleSync(true);
-          },
-        )
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "group_members" },
-          () => {
-            scheduleSync(true);
-          },
-        );
-    }
 
     channel.subscribe();
 
