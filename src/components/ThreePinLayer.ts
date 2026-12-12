@@ -6,12 +6,25 @@ import type {
 import * as THREE from "three";
 import type { ClusterNodeItem } from "@/types/database";
 import {
+  PIN_AVATAR_Y,
+  PIN_BOX_BODY_Y,
+  PIN_SPROUT_START_Y,
   buildPinNodeObject,
   disposePinSlideshow,
   updatePinSlideshow,
   type PinAnimationState,
 } from "./three/pin-mesh-builder";
 import { PinTextureManager } from "./three/pin-textures";
+
+const EMERGE_DELAY_SEC = 0.08;
+const EMERGE_RISE_SEC = 0.62;
+const EMERGE_SETTLE_SEC = 0.38;
+const SPROUT_TOTAL_SEC = EMERGE_DELAY_SEC + EMERGE_RISE_SEC + EMERGE_SETTLE_SEC;
+const EMERGE_PEAK_Y = 0.36;
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
 
 export class ThreePinLayer implements CustomLayerInterface {
   id = "three-3d-pins-layer";
@@ -23,6 +36,9 @@ export class ThreePinLayer implements CustomLayerInterface {
   private scene = new THREE.Scene();
   private renderer: THREE.WebGLRenderer | null = null;
 
+  /** 地面（worldY = 0）より下に潜っている部分を隠すクリップ面 */
+  private groundClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
   private nodes: ClusterNodeItem[] = [];
   private pinStates = new Map<
     string,
@@ -30,6 +46,8 @@ export class ThreePinLayer implements CustomLayerInterface {
   >();
   private interactiveMeshes: THREE.Object3D[] = [];
   private textures: PinTextureManager;
+
+  private isMapRevealed = true;
 
   private userLocation: { lat: number; lng: number } | null = null;
   private userLocationGroup: THREE.Group | null = null;
@@ -43,7 +61,8 @@ export class ThreePinLayer implements CustomLayerInterface {
   private originScale = 1;
   private lastMainMatrix = new THREE.Matrix4();
 
-  constructor() {
+  constructor(initialMapRevealed = true) {
+    this.isMapRevealed = initialMapRevealed;
     this.textures = new PinTextureManager(() => {
       this.map?.triggerRepaint();
     });
@@ -57,6 +76,7 @@ export class ThreePinLayer implements CustomLayerInterface {
       antialias: true,
     });
     this.renderer.autoClear = false;
+    this.renderer.localClippingEnabled = true;
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.85));
     const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -91,6 +111,22 @@ export class ThreePinLayer implements CustomLayerInterface {
     this.renderer?.dispose();
     this.renderer = null;
     this.map = null;
+  }
+
+  /**
+   * オンボーディングや開始前モーダルが閉じてマップが開いたタイミングで、
+   * 画面上の全ピンを一斉に「にょきっと生えてくる」アニメーションで出現させる。
+   */
+  public setMapRevealed(revealed: boolean): void {
+    const wasRevealed = this.isMapRevealed;
+    this.isMapRevealed = revealed;
+    if (!wasRevealed && revealed) {
+      const now = performance.now();
+      for (const { state } of this.pinStates.values()) {
+        state.spawnTime = now;
+      }
+      this.map?.triggerRepaint();
+    }
   }
 
   public setUserLocation(location: { lat: number; lng: number } | null): void {
@@ -167,7 +203,7 @@ export class ThreePinLayer implements CustomLayerInterface {
     const nextIds = new Set(this.nodes.map((n) => n.clusterId));
     let changed = false;
 
-    // 範囲外に出たピンだけ削除
+    // 範囲外に出たピン・合体／分離で入れ替わった旧ピンを削除
     for (const [id, entry] of this.pinStates.entries()) {
       if (!nextIds.has(id)) {
         if (entry.state.slideshow) {
@@ -180,7 +216,7 @@ export class ThreePinLayer implements CustomLayerInterface {
       }
     }
 
-    // 新しく入ったピンだけ生成（既存ピンはデータを更新してアニメーション継続）
+    // 新規出現ピン・複数枚合体で新たに構成されたクラスタを生成（spawnTime=now でにょきっと再アニメーション）
     const now = performance.now();
     for (const node of this.nodes) {
       const existing = this.pinStates.get(node.clusterId);
@@ -198,6 +234,7 @@ export class ThreePinLayer implements CustomLayerInterface {
         this.originMercator,
         this.originScale,
         this.textures,
+        this.groundClipPlane,
         nodeMeshes
       );
       this.pinStates.set(node.clusterId, { state, meshes: nodeMeshes });
@@ -297,9 +334,8 @@ export class ThreePinLayer implements CustomLayerInterface {
     const tiltBackRad = -((Math.max(15, 50 - pitchDeg * 0.6) * Math.PI) / 180);
 
     let hasActiveAnimation =
-      this.pinStates.size > 0 || Boolean(this.userLocationGroup?.visible);
-    const easeInOutCubic = (t: number) =>
-      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      (this.isMapRevealed && this.pinStates.size > 0) ||
+      Boolean(this.userLocationGroup?.visible);
 
     if (this.userLocationGroup?.visible) {
       this.userLocationGroup.scale.setScalar(visualScale);
@@ -313,94 +349,89 @@ export class ThreePinLayer implements CustomLayerInterface {
     }
 
     for (const { state } of this.pinStates.values()) {
-      const elapsedSec = (now - state.spawnTime) / 1000;
-      const spawnProgress = Math.min(elapsedSec / 0.45, 1);
-      if (spawnProgress < 1) hasActiveAnimation = true;
-
-      const easeOutCubic = 1 - Math.pow(1 - spawnProgress, 3);
+      const elapsedSec = this.isMapRevealed
+        ? Math.max(0, (now - state.spawnTime) / 1000)
+        : 0;
       const idleWave = Math.sin(now * 0.0028 + state.spinPhase);
 
-      state.group.scale.setScalar(visualScale * Math.max(0.05, easeOutCubic));
+      // 複数枚合体時は枚数に応じて全体スケールを大きくする
+      state.group.scale.setScalar(visualScale * state.clusterScale);
       state.billboardGroup.rotation.set(0, -bearingRad, 0);
       state.billboardGroup.rotation.x = tiltBackRad;
 
-      if (state.foldControl) {
-        const {
-          foldGroup,
-          leftHinge,
-          rightHinge,
-          backHinge,
-          topCap,
-          bottomCap,
-          boxWidth,
-          boxDepth,
-        } = state.foldControl;
+      // 地中からにょきっと生え、最後にぷるんと弾むアニメーション（単体・複数共通）
+      const sproutElapsed = elapsedSec - EMERGE_DELAY_SEC;
+      let emergeY = 0;
+      let scaleY = 1;
+      let scaleXZ = 1;
 
-        // 0.4秒かけて展開図が広がったあと、0.4〜1.8秒で左右、0.7〜2.1秒で背面が折れる
-        const foldSide = easeInOutCubic(
-          Math.min(Math.max(elapsedSec - 0.4, 0) / 1.4, 1)
-        );
-        const foldBack = easeInOutCubic(
-          Math.min(Math.max(elapsedSec - 0.7, 0) / 1.4, 1)
-        );
+      if (!this.isMapRevealed || sproutElapsed <= 0) {
+        emergeY = PIN_SPROUT_START_Y;
+        if (this.isMapRevealed) hasActiveAnimation = true;
+      } else if (sproutElapsed < EMERGE_RISE_SEC) {
+        hasActiveAnimation = true;
+        const p = sproutElapsed / EMERGE_RISE_SEC;
+        const riseEase = 1 - Math.pow(1 - p, 2.6);
+        emergeY =
+          PIN_SPROUT_START_Y + (EMERGE_PEAK_Y - PIN_SPROUT_START_Y) * riseEase;
+        const stretch = Math.sin(p * Math.PI) * 0.09;
+        scaleY = 1 + stretch;
+        scaleXZ = 1 / Math.sqrt(scaleY);
+      } else if (sproutElapsed < EMERGE_RISE_SEC + EMERGE_SETTLE_SEC) {
+        hasActiveAnimation = true;
+        const q = (sproutElapsed - EMERGE_RISE_SEC) / EMERGE_SETTLE_SEC;
+        emergeY =
+          EMERGE_PEAK_Y *
+          Math.pow(1 - q, 2) *
+          Math.abs(Math.cos(q * Math.PI * 1.5));
+        const wobble =
+          -Math.sin(q * Math.PI * 2.5) * Math.pow(1 - q, 1.5) * 0.085;
+        scaleY = 1 + wobble;
+        scaleXZ = 1 / Math.sqrt(scaleY);
+      }
 
-        leftHinge.rotation.y = (-Math.PI / 2) * foldSide;
-        rightHinge.rotation.y = (Math.PI / 2) * foldSide;
-        backHinge.rotation.y = (Math.PI / 2) * foldBack;
+      state.exclamationGroup.position.y = emergeY;
+      state.exclamationGroup.scale.set(scaleXZ, scaleY, scaleXZ);
 
-        foldGroup.position.x = -(boxWidth / 2) * (1 - foldSide);
-        foldGroup.position.z = -(boxDepth / 2) * (1 - foldSide);
+      state.avatarGroup.visible = true;
+      state.avatarGroup.scale.setScalar(1);
 
-        const isFolded = foldBack >= 0.999;
-        topCap.visible = isFolded;
-        bottomCap.visible = isFolded;
+      const floatFade = Math.min(
+        Math.max((elapsedSec - (SPROUT_TOTAL_SEC - 0.15)) / 0.35, 0),
+        1
+      );
+      state.boxBodyGroup.position.y = PIN_BOX_BODY_Y + idleWave * 0.08 * floatFade;
 
-        const sphereProgress = easeInOutCubic(
-          Math.min(Math.max(elapsedSec - 1.5, 0) / 0.7, 1)
-        );
-        state.avatarGroup.visible = sphereProgress > 0;
-        if (sphereProgress > 0) {
-          state.avatarGroup.scale.setScalar(Math.max(sphereProgress, 0.001));
-        }
+      if (state.slideshow && state.slideshow.pins.length > 1) {
+        const slideshowElapsed = Math.max(0, elapsedSec - SPROUT_TOTAL_SEC);
+        const period = 5.0;
+        const slideSec = 0.5;
+        const holdSec = Math.max(0.1, period - slideSec);
+        const count = state.slideshow.pins.length;
+        const cycleIdx = Math.floor(slideshowElapsed / period);
+        const currentIdx = cycleIdx % count;
+        const nextIdx = (currentIdx + 1) % count;
+        const localSec = slideshowElapsed - cycleIdx * period;
+        const slideT =
+          localSec < holdSec
+            ? 0
+            : easeInOutCubic((localSec - holdSec) / slideSec);
 
-        state.boxBodyGroup.position.y = 3.3 + idleWave * 0.08;
+        // 普段はゆっくり回り、切り替わる瞬間だけシュッと1/4回転（90°）加速する
+        const slowSpinRad = elapsedSec * 0.42;
+        const turboSpinRad = (cycleIdx + slideT) * (Math.PI / 2);
         state.exclamationGroup.rotation.y =
-          elapsedSec > 0.6 ? (elapsedSec - 0.6) * 0.9 : 0;
+          state.spinPhase + slowSpinRad + turboSpinRad;
+
+        updatePinSlideshow(
+          state.slideshow,
+          currentIdx,
+          nextIdx,
+          slideT,
+          this.textures
+        );
       } else {
-        state.avatarGroup.visible = true;
-        state.avatarGroup.scale.setScalar(1);
-        state.boxBodyGroup.position.y = 3.3 + idleWave * 0.08;
-
-        if (state.slideshow && state.slideshow.pins.length > 1) {
-          const period = 5.0;
-          const slideSec = 0.5;
-          const holdSec = Math.max(0.1, period - slideSec);
-          const count = state.slideshow.pins.length;
-          const cycleIdx = Math.floor(elapsedSec / period);
-          const currentIdx = cycleIdx % count;
-          const nextIdx = (currentIdx + 1) % count;
-          const localSec = elapsedSec - cycleIdx * period;
-          const slideT =
-            localSec < holdSec
-              ? 0
-              : easeInOutCubic((localSec - holdSec) / slideSec);
-
-          // 普段はゆっくり回り、切り替わる瞬間だけシュッと1/4回転（90°）加速する
-          const slowSpinRad = elapsedSec * 0.42;
-          const turboSpinRad = (cycleIdx + slideT) * (Math.PI / 2);
-          state.exclamationGroup.rotation.y =
-            state.spinPhase + slowSpinRad + turboSpinRad;
-
-          updatePinSlideshow(
-            state.slideshow,
-            currentIdx,
-            nextIdx,
-            slideT,
-            this.textures
-          );
-        } else {
-          state.exclamationGroup.rotation.y = elapsedSec * 0.85 + state.spinPhase;
-        }
+        state.exclamationGroup.rotation.y = elapsedSec * 0.85 + state.spinPhase;
       }
     }
 
@@ -466,9 +497,10 @@ export class ThreePinLayer implements CustomLayerInterface {
     }
 
     let closestNode: ClusterNodeItem | null = null;
-    let minDistancePx = 56;
+    let bestScore = Infinity;
     for (const { state } of this.pinStates.values()) {
-      for (const localY of [0.72, 3.2]) {
+      const hitThresholdPx = 56 * state.clusterScale;
+      for (const localY of [PIN_AVATAR_Y, PIN_BOX_BODY_Y]) {
         const worldPos = new THREE.Vector3(0, localY, 0).applyMatrix4(
           state.billboardGroup.matrixWorld
         );
@@ -477,8 +509,8 @@ export class ThreePinLayer implements CustomLayerInterface {
         const sx = (clipPos.x + 1) * 0.5 * width;
         const sy = (1 - clipPos.y) * 0.5 * height;
         const dist = Math.hypot(sx - pointX, sy - pointY);
-        if (dist < minDistancePx) {
-          minDistancePx = dist;
+        if (dist < hitThresholdPx && dist < bestScore) {
+          bestScore = dist;
           closestNode = state.node;
         }
       }

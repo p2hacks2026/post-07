@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import Supercluster, { type PointFeature } from "supercluster";
 import { ThreePinLayer } from "@/components/ThreePinLayer";
+import { CLUSTER_RADIUS_PX } from "@/components/three/pin-mesh-builder";
 import { applyCustomMapTheme } from "@/lib/map-style";
 import type { ClusterNodeItem, PinWithProfile } from "@/types/database";
 
@@ -40,6 +41,7 @@ interface FieldworkMapProps {
   isFollowingUser: boolean;
   recenterRequestId?: number;
   cacheClearToken?: number;
+  isMapRevealed?: boolean;
   onUserDragStart: () => void;
   onSelectClusterNode: (node: ClusterNodeItem) => void;
   onMapCenterChange: (center: { lat: number; lng: number }) => void;
@@ -63,6 +65,7 @@ export function FieldworkMap({
   isFollowingUser,
   recenterRequestId = 0,
   cacheClearToken = 0,
+  isMapRevealed = true,
   onUserDragStart,
   onSelectClusterNode,
   onMapCenterChange,
@@ -83,6 +86,13 @@ export function FieldworkMap({
   const lastAwayRef = useRef(false);
   const prevRecenterRequestIdRef = useRef(recenterRequestId);
   const prevCacheClearTokenRef = useRef(cacheClearToken);
+  const isMapRevealedRef = useRef(isMapRevealed);
+  const lastClusterZoomRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    isMapRevealedRef.current = isMapRevealed;
+    threeLayerRef.current?.setMapRevealed(isMapRevealed);
+  }, [isMapRevealed]);
 
   useEffect(() => {
     if (cacheClearToken === prevCacheClearTokenRef.current) return;
@@ -132,6 +142,7 @@ export function FieldworkMap({
     if (!map || !threeLayer || !index) return;
 
     const zoom = Math.max(0, Math.min(20, Math.floor(map.getZoom())));
+    lastClusterZoomRef.current = zoom;
     const bounds = map.getBounds();
     const west = bounds.getWest();
     const south = bounds.getSouth();
@@ -293,7 +304,7 @@ export function FieldworkMap({
 
     pinMapRef.current = lookup;
     const sc = new Supercluster<PinPointProps>({
-      radius: 52, // 画面上約50px以内に重なるピンを1つの展開図「！」クラスタにまとめる
+      radius: CLUSTER_RADIUS_PX, // 最大スケール時の「！」サイズを基準に重なり判定範囲を決定
       maxZoom: 19,
     });
     sc.load(points);
@@ -330,7 +341,7 @@ export function FieldworkMap({
 
     map.on("load", () => {
       applyTheme();
-      const threeLayer = new ThreePinLayer();
+      const threeLayer = new ThreePinLayer(isMapRevealedRef.current);
       threeLayerRef.current = threeLayer;
       map.addLayer(threeLayer);
       if (userLocationRef.current) {
@@ -353,8 +364,17 @@ export function FieldworkMap({
 
     map.on("move", checkAwayFromLocation);
     map.on("resize", checkAwayFromLocation);
+    map.on("zoom", () => {
+      const nextZoomBucket = Math.max(
+        0,
+        Math.min(20, Math.floor(map.getZoom()))
+      );
+      if (lastClusterZoomRef.current !== nextZoomBucket) {
+        recalculateClusters();
+      }
+    });
 
-    // 軽量化のため、ズーム・移動完了時（moveend / zoomend）のみクラスタを再計算する
+    // ズーム・移動完了時（moveend / zoomend）にクラスタと中心座標を確定更新する
     const handleMoveOrZoomEnd = () => {
       const c = map.getCenter();
       onMapCenterChange({ lat: c.lat, lng: c.lng });
